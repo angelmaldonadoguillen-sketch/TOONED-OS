@@ -1,4 +1,4 @@
-﻿<!doctype html><!-- TOONED OS v2.20 -->
+﻿<!doctype html><!-- TOONED OS v2.21 -->
 <html lang="es">
 <head>
 <meta charset="utf-8" />
@@ -2390,11 +2390,41 @@ const PAY_CONFIG_DEFAULT = [
   { id: 'efectivo',  label: 'Efectivo',          sub: 'Entrega en mano',      envio: 0,   envioReal: 0,   comisionPct: 0  },
 ];
 
+// ── Envío real por pedido (v2.21) ──
+// Cada pedido guarda lo suyo: envioCosto (lo que Tooned pagó) y envioPor (quién lo cubrió).
+// Quién lo cubrió es solo un dato: el costo siempre sale de lo cobrado. No hay regla por
+// cantidad de camisas, así que cambiar la promoción no mueve los pedidos ya guardados.
+// Los pedidos anteriores a esta fecha se calculan igual que siempre.
+const ENVIO_DESDE = '2026-12-01';
+const ENVIO_POR = { cliente: 'Lo pagó el cliente', gratis: 'Gratis para el cliente', mano: 'Entrega en mano' };
+const conEnvioReal = (o) => (o.fecha || '') >= ENVIO_DESDE;
+const esEnMano = (ciudad, pay) => ciudad === 'Comayagua' && pay !== 'boxful';
+// falta = se envió (o se va a enviar) y nadie ha anotado cuánto costó. Nunca se toma como cero.
+function envioDe(o) {
+  if (!conEnvioReal(o)) return { aplica: false, costo: 0, falta: false, mano: false };
+  if (typeof o.envioCosto === 'number') return { aplica: true, costo: o.envioCosto, falta: false, mano: false };
+  const mano = o.envioPor ? o.envioPor === 'mano' : esEnMano(o.ciudad, o.pay);
+  return { aplica: true, costo: 0, falta: !mano && o.estado !== 'perdido', mano };
+}
+// Incluye rebotados: aunque no cuenten como venta, su envío ya se gastó.
+function resumenEnvios(lista) {
+  const e = lista.map(o => ({ n: o.n, ...envioDe(o) }));
+  return { total: e.reduce((a, x) => a + x.costo, 0), faltan: e.filter(x => x.falta).map(x => x.n) };
+}
+// Lo que suele costar un envío, para estimar una venta nueva: «Valor real» de Boxful en Configuración
+const envioSugerido = (payConfig) => ((payConfig || PAY_CONFIG_DEFAULT).find(m => m.id === 'boxful') || {}).envioReal || 0;
+
 // ── Calcula comisión neta que realmente afecta la ganancia ──
 // Para métodos con envioReal: el excedente (envio − envioReal) amortigua la comisión % primero.
 // Firebase no se toca — solo cambia la visualización.
+// Desde ENVIO_DESDE el envío real se resta aparte (envioDe), así que la comisión va completa:
+// la que cobró Boxful si está anotada (comisionReal) o el % del método.
 function calcComisionNeta(order, payConfig) {
   const pm = (payConfig || PAY_CONFIG_DEFAULT).find(m => m.id === order.pay);
+  if (conEnvioReal(order)) {
+    if (typeof order.comisionReal === 'number') return order.comisionReal;
+    return pm && pm.comisionPct ? Math.round((order.total || 0) * pm.comisionPct) / 100 : (order.comision || 0);
+  }
   if (!pm || !pm.comisionPct) return order.comision || 0;
   const bruta    = (order.total || 0) * (pm.comisionPct / 100);
   const excedente = Math.max(0, (pm.envio || 0) - (pm.envioReal || 0));
@@ -2532,7 +2562,7 @@ const telClave = (s) => String(s || '').replace(/\D/g, '').slice(-8);
 const mismoTel = (a, b) => telClave(a).length === 8 && telClave(a) === telClave(b);
 
 // Pedido listo para guardar. Lo usan la venta normal y «Varias a la vez».
-function armarPedido({ n, cliente, canalDet = '', nota = '', items, pm, precio, fecha, estado = 'sin-empezar', payStatus, clients = [], orders = [] }) {
+function armarPedido({ n, cliente, canalDet = '', nota = '', items, pm, precio, fecha, estado = 'sin-empezar', payStatus, envioPor = null, envioCosto = null, clients = [], orders = [] }) {
   const conocido = clients.find(c => mismoTel(c.phone, cliente.contacto));
   return {
     n, cliente: cliente.nombre.trim(), phone: conocido ? conocido.phone : cliente.contacto.trim(), ciudad: cliente.ciudad,
@@ -2542,6 +2572,8 @@ function armarPedido({ n, cliente, canalDet = '', nota = '', items, pm, precio, 
     pay: pm.id, total: precio, estado,
     payStatus: payStatus || (pm.envio > 0 ? `${pm.id}-pending` : pm.id),
     comision: pm.comisionPct > 0 ? Math.round(precio * (pm.comisionPct / 100)) : 0, fecha,
+    ...(envioPor && fecha >= ENVIO_DESDE ? { envioPor } : {}),
+    ...(envioCosto != null && fecha >= ENVIO_DESDE ? { envioCosto } : {}),
   };
 }
 // Nombres de anuncio ya usados en ventas o en gastos, para escogerlos en vez de reescribirlos
@@ -2673,6 +2705,7 @@ const SAMPLE_ORDERS = [];
 // expose
 Object.assign(window, {
   L, SHIRT_COLORS, CHANNELS, CANAL_PREGUNTA, PAY_METHODS, PAY_CONFIG_DEFAULT, CITIES, CATALOG, CatThumb, calcComisionNeta,
+  ENVIO_DESDE, ENVIO_POR, conEnvioReal, esEnMano, envioDe, resumenEnvios, envioSugerido,
   STATUSES, STATUS_LABELS, PAY_STATUS_LABELS, SAMPLE_ORDERS,
   PRENDAS, PRENDA_TIPOS, DTF_SIZES, DTF_STOCK,
   catalogoDeVenta, telClave, mismoTel, armarPedido, nombresDeAnuncio, DTF_MEDIDAS, DTF_OTRA, WEB_DISENOS, normNombre, disenoDePieza, medidaInicial, tamanoInicial,
@@ -2756,7 +2789,34 @@ function ColorDot({ id }) {
   return <span style={{ display: 'inline-block', width: 10, height: 10, background: c.hex, border: `1px solid ${c.border}`, marginRight: 4, verticalAlign: 'middle' }} />;
 }
 
-Object.assign(window, { Icon, StatusBadge, PayBadge, ColorDot, ToonedLogo });
+// Número que se guarda al salir del campo o con Enter. Vacío = sin anotar (null), no cero.
+function CampoNumero({ valor, onGuardar, etiqueta, placeholder, falta, ancho = '100%' }) {
+  const aTexto = v => v == null ? '' : String(v);
+  const [txt, setTxt] = useState(aTexto(valor));
+  useEffect(() => { setTxt(aTexto(valor)); }, [valor]);
+  const guardar = () => {
+    const v = txt.trim() === '' ? null : Number(txt);
+    if (v !== null && !(v >= 0 && Number.isFinite(v))) { setTxt(aTexto(valor)); return; }
+    if (v !== (valor == null ? null : valor)) onGuardar(v);
+  };
+  return (
+    <input className="mono" type="number" min="0" step="any" aria-label={etiqueta} placeholder={placeholder} value={txt}
+      onChange={e => setTxt(e.target.value)} onBlur={guardar} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+      style={{ width: ancho, background: '#0B0B0B', border: `1px solid ${falta ? 'var(--danger)' : 'var(--line-2)'}`, borderRadius: 8, padding: '6px 8px', color: 'var(--text)', fontSize: 'var(--fs-s)', textAlign: 'right', outline: 'none' }} />
+  );
+}
+// Quién cubrió el envío. Tocar la opción activa la quita.
+function EnvioPor({ valor, onCambio }) {
+  return (
+    <div className="opciones">
+      {Object.entries(ENVIO_POR).map(([id, txt]) => (
+        <button key={id} type="button" className={valor === id ? 'on' : ''} onClick={() => onCambio(valor === id ? null : id)}>{txt}</button>
+      ))}
+    </div>
+  );
+}
+
+Object.assign(window, { Icon, StatusBadge, PayBadge, ColorDot, ToonedLogo, CampoNumero, EnvioPor });
 
 </script>
 <script type="text/babel">
@@ -2781,6 +2841,9 @@ function NuevaVenta({ onOrderCreated, onReset, nextOrderNumber, clients = [], pa
   const [payment, setPayment] = useState(null);
   const [precioTotal, setPrecioTotal] = useState('');
   const [nota, setNota] = useState('');
+  const [envioPorSel, setEnvioPorSel] = useState(undefined); // undefined = sin tocar
+  const [envioCosto, setEnvioCosto] = useState(null);
+  const envioPor = envioPorSel === undefined ? (payment && esEnMano(cliente.ciudad, payment) ? 'mano' : null) : envioPorSel;
 
   const steps = [
     { n: '01', t: 'Cliente' },
@@ -2837,12 +2900,15 @@ function NuevaVenta({ onOrderCreated, onReset, nextOrderNumber, clients = [], pa
     const precio = Number(precioTotal) || 0;
     const inversion = items.reduce((a, i) => a + (i.shirtCost + i.dtfCost) * i.q, 0);
     const pm = payConfig.find(m => m.id === payment);
-    const envio = pm && pm.envio > 0 ? pm.envio : 0;
+    const real = conEnvioReal({ fecha: fecha || todayLocal() });
+    const costoEnvio = envioPor === 'mano' ? 0 : envioCosto;
+    const envioEstimado = real && costoEnvio == null;
+    const envio = !real ? (pm && pm.envio > 0 ? pm.envio : 0) : envioEstimado ? envioSugerido(payConfig) : costoEnvio;
     const comisionEst = pm && pm.comisionPct > 0 ? Math.round(precio * (pm.comisionPct / 100)) : 0;
     const ganancia = precio - inversion - envio - comisionEst;
     const margen = precio > 0 ? (ganancia / precio) * 100 : 0;
-    return { inversion, envio, comisionEst, ganancia, margen, precio };
-  }, [items, payment, payConfig, precioTotal]);
+    return { inversion, envio, envioEstimado, real, comisionEst, ganancia, margen, precio };
+  }, [items, payment, payConfig, precioTotal, fecha, envioPor, envioCosto]);
 
   if (varias) return <VariasVentas onVolver={() => setVarias(false)} onOrderCreated={onOrderCreated} nextOrderNumber={nextOrderNumber} clients={clients} orders={orders} payConfig={payConfig} prendas={prendas} designs={catalogo} stock={stock} dtfSizes={dtfSizes} tarifas={tarifasDTF} />;
 
@@ -2883,7 +2949,7 @@ function NuevaVenta({ onOrderCreated, onReset, nextOrderNumber, clients = [], pa
         />
       )}
       {step === 3 && (
-        <Step3Pago payment={payment} setPayment={setPayment} totals={totals} payConfig={payConfig} precioTotal={precioTotal} setPrecioTotal={setPrecioTotal} items={items} prendas={prendas} designs={designs} />
+        <Step3Pago payment={payment} setPayment={setPayment} totals={totals} payConfig={payConfig} precioTotal={precioTotal} setPrecioTotal={setPrecioTotal} items={items} prendas={prendas} designs={designs} envioPor={envioPor} setEnvioPor={setEnvioPorSel} envioCosto={envioCosto} setEnvioCosto={setEnvioCosto} />
       )}
       {step === 4 && (
         <Step4Resumen
@@ -2891,7 +2957,7 @@ function NuevaVenta({ onOrderCreated, onReset, nextOrderNumber, clients = [], pa
           totals={totals} payConfig={payConfig} prendas={prendas} designs={designs} canalDet={canalDet} fecha={fecha || todayLocal()}
           onConfirm={() => {
             const pm = payConfig.find(m => m.id === payment);
-            onOrderCreated(armarPedido({ n: nextOrderNumber, cliente, canalDet, nota, items, pm, precio: totals.precio, fecha: fecha || todayLocal(), clients, orders }));
+            onOrderCreated(armarPedido({ n: nextOrderNumber, cliente, canalDet, nota, items, pm, precio: totals.precio, fecha: fecha || todayLocal(), envioPor, envioCosto: envioPor === 'mano' ? null : envioCosto, clients, orders }));
           }}
           onReset={onReset}
         />
@@ -2912,13 +2978,13 @@ function NuevaVenta({ onOrderCreated, onReset, nextOrderNumber, clients = [], pa
 }
 
 // Registrar varias ventas pegando una por línea. Todo se revisa en la tabla antes de guardar.
-const VARIAS_COLUMNAS = ['fecha', 'teléfono', 'nombre', 'departamento', 'de dónde llegó', 'anuncio o detalle', 'piezas', 'pago', 'total', 'estado', 'nota'];
-const VARIAS_EJEMPLO = '2026-12-05 | 9999-0000 | Nombre Apellido | Comayagua | Anuncio a WhatsApp | Anuncio Gojo | SATORU GOJO, negro, L; MAHORAGA, blanco, M, A4, x2 | Boxful | 1587 | Recibido |';
+const VARIAS_COLUMNAS = ['fecha', 'teléfono', 'nombre', 'departamento', 'de dónde llegó', 'anuncio o detalle', 'piezas', 'pago', 'total', 'estado', 'nota', 'envío (opcional)'];
+const VARIAS_EJEMPLO = '2026-12-05 | 9999-0000 | Nombre Apellido | Comayagua | Anuncio a WhatsApp | Anuncio Gojo | SATORU GOJO, negro, L; MAHORAGA, blanco, M, A4, x2 | Boxful | 1587 | Recibido | | 100 gratis';
 
 function leerVenta(linea, ctx) {
   const { prendas, designs, stock, dtfSizes, tarifas, payConfig, orders } = ctx;
   const c = linea.split(linea.includes('|') ? '|' : '\t').map(x => x.trim());
-  const [fechaT = '', tel = '', nombre = '', depto = '', origen = '', detalle = '', piezasT = '', pagoT = '', totalT = '', estadoT = '', nota = ''] = c;
+  const [fechaT = '', tel = '', nombre = '', depto = '', origen = '', detalle = '', piezasT = '', pagoT = '', totalT = '', estadoT = '', nota = '', envioT = ''] = c;
   const errores = [], avisos = [];
   const igual = (a, b) => normNombre(a) === normNombre(b);
 
@@ -2980,8 +3046,14 @@ function leerVenta(linea, ctx) {
   if (!(precio > 0)) errores.push('total');
   const estado = estadoT ? STATUSES.find(s => igual(s, estadoT) || igual(STATUS_LABELS[s], estadoT)) : 'sin-empezar';
   if (!estado) errores.push(`estado («${estadoT}»)`);
+  // «100 cliente», «100 gratis», «100» o «en mano». Vacío queda como falta, no como cero.
+  const envioN = normNombre(envioT), envioNum = envioT.replace(/,/g, '').match(/\d+(\.\d+)?/);
+  const envioPor = /\bMANO\b/.test(envioN) ? 'mano' : /\bCLIENTE\b/.test(envioN) ? 'cliente' : /\bGRATIS\b/.test(envioN) ? 'gratis' : null;
+  const envioCosto = envioNum && envioPor !== 'mano' ? Number(envioNum[0]) : null;
+  if (envioT.replace(/,/g, '').replace(/\d+(\.\d+)?/, '').replace(/cliente|gratis|en mano|mano|^\s*L\.?(?=\s|$)/gi, '').trim()) errores.push(`envío («${envioT}»)`);
+  else if (envioT && fd && fecha < ENVIO_DESDE) avisos.push('el envío solo se anota desde diciembre de 2026');
   const payStatus = !pm ? null : pendiente ? `${pm.id}-pending` : cobrado ? (pm.id === 'boxful' ? 'boxful-paid' : pm.id) : null;
-  return { cliente: { nombre, contacto: tel, ciudad, canal, direccion: '' }, canalDet: detalle, nota, items, pm, precio, fecha, estado, payStatus, errores, avisos };
+  return { cliente: { nombre, contacto: tel, ciudad, canal, direccion: '' }, canalDet: detalle, nota, items, pm, precio, fecha, estado, payStatus, envioPor, envioCosto, errores, avisos };
 }
 
 function VariasVentas({ onVolver, onOrderCreated, nextOrderNumber, clients, orders, payConfig, prendas, designs, stock, dtfSizes, tarifas }) {
@@ -3051,7 +3123,7 @@ function VariasVentas({ onVolver, onOrderCreated, nextOrderNumber, clients, orde
                       return <div key={j} style={{ fontSize: 'var(--fs-s)' }}>{i.d === '__none__' ? 'Sin diseño' : d ? d.name : i.d} · {i.colorTxt} · {i.s}{i.med ? ` · ${i.med.t} L ${i.dtfCost}` : ''} ×{i.q}</div>;
                     })}</td>
                     <td>{v.pm ? v.pm.label : '—'}<div style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)' }}>{STATUS_LABELS[v.estado] || ''}</div></td>
-                    <td className="num">{v.precio > 0 ? L(v.precio) : '—'}</td>
+                    <td className="num">{v.precio > 0 ? L(v.precio) : '—'}{(v.envioCosto != null || v.envioPor) && <div style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)' }}>envío {v.envioPor === 'mano' ? 'en mano' : [v.envioCosto != null ? L(v.envioCosto) : 'sin costo anotado', v.envioPor].filter(Boolean).join(' · ')}</div>}</td>
                     <td style={{ fontSize: 'var(--fs-s)', color: v.errores.length ? 'var(--danger)' : 'var(--muted)' }}>
                       {v.errores.length ? `Falta o no se entiende: ${v.errores.join(', ')}` : v.repetida ? 'Ya está anotada: no se guarda otra vez' : ['Lista', ...v.avisos].join('. ')}
                     </td>
@@ -3526,9 +3598,9 @@ function Step2Piezas({ pendingPrenda, setPendingPrenda, pendingColor, setPending
   );
 }
 
-function Step3Pago({ payment, setPayment, totals, payConfig = PAY_CONFIG_DEFAULT, precioTotal, setPrecioTotal, items = [], prendas = PRENDAS, designs = CATALOG }) {
+function Step3Pago({ payment, setPayment, totals, payConfig = PAY_CONFIG_DEFAULT, precioTotal, setPrecioTotal, items = [], prendas = PRENDAS, designs = CATALOG, envioPor, setEnvioPor, envioCosto, setEnvioCosto }) {
   const pm = payConfig.find(m => m.id === payment);
-  const hasEnvio = pm && pm.envio > 0;
+  const hasEnvio = pm && totals.envio > 0;
   const hasComision = pm && pm.comisionPct > 0;
   const precioNum = Number(precioTotal) || 0;
   const gananciaBuena = totals.ganancia > 0;
@@ -3557,6 +3629,20 @@ function Step3Pago({ payment, setPayment, totals, payConfig = PAY_CONFIG_DEFAULT
               </div>
             ))}
           </div>
+          {pm && totals.real && (
+            <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="mono" style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>Envío</div>
+              <EnvioPor valor={envioPor} onCambio={setEnvioPor} />
+              {envioPor !== 'mano' && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)' }}>Lo que nos cuesta (L)</span>
+                  <CampoNumero valor={envioCosto} onGuardar={setEnvioCosto} etiqueta="Costo del envío" placeholder="Falta" ancho={100} />
+                  {envioCosto == null && envioSugerido(payConfig) > 0 && <button type="button" className="btn sm" onClick={() => setEnvioCosto(envioSugerido(payConfig))}>Usar {L(envioSugerido(payConfig))}</button>}
+                  {envioCosto == null && <span style={{ fontSize: 'var(--fs-s)', color: 'var(--dim)' }}>Si no lo sabés todavía, lo anotás después en Ventas.</span>}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -3569,7 +3655,7 @@ function Step3Pago({ payment, setPayment, totals, payConfig = PAY_CONFIG_DEFAULT
           {/* Costos fijos */}
           <div className="mono" style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 10 }}>Tus costos</div>
           <div className="summary-row"><span className="l">Inversión (prendas + DTF)</span><span className="r mono" style={{ color: 'var(--warn)' }}>−{L(totals.inversion)}</span></div>
-          {hasEnvio && <div className="summary-row"><span className="l">Envío {pm.label}</span><span className="r mono" style={{ color: 'var(--warn)' }}>−{L(totals.envio)}</span></div>}
+          {hasEnvio && <div className="summary-row"><span className="l">{totals.real ? `Envío${totals.envioEstimado ? ' (estimado)' : ''}` : `Envío ${pm.label}`}</span><span className="r mono" style={{ color: 'var(--warn)' }}>−{L(totals.envio)}</span></div>}
           {hasComision && precioNum > 0 && (
             <div className="summary-row">
               <span className="l">Comisión {pm.label} ({pm.comisionPct}%)</span>
@@ -3711,7 +3797,7 @@ function Step4Resumen({ orderN, cliente, items, payment, totals, onConfirm, onRe
           <div className="panel-body">
             <div className="summary-row"><span className="l">Pago</span><span className="r mono">{payLabel.toUpperCase()}</span></div>
             <div className="summary-row"><span className="l">Precio cobrado</span><span className="r mono">{L(totals.precio)}</span></div>
-            {totals.envio > 0 && <div className="summary-row"><span className="l">Envío</span><span className="r mono" style={{color:'var(--warn)'}}>−{L(totals.envio)}</span></div>}
+            {totals.envio > 0 && <div className="summary-row"><span className="l">Envío{totals.envioEstimado ? ' (estimado, falta anotarlo)' : ''}</span><span className="r mono" style={{color:'var(--warn)'}}>−{L(totals.envio)}</span></div>}
             <hr className="divider" />
             <div className="summary-row"><span className="l">Inversión</span><span className="r mono" style={{color: 'var(--warn)'}}>−{L(totals.inversion)}</span></div>
             {pm && pm.comisionPct > 0 && <div className="summary-row"><span className="l">Comisión {pm.label} ({pm.comisionPct}%)</span><span className="r mono" style={{color: 'var(--warn)'}}>−{L(totals.comisionEst)}</span></div>}
@@ -3744,16 +3830,17 @@ function Metricas({ orders = [], designs = [], payConfig = PAY_CONFIG_DEFAULT, a
 
   const todayStr = todayLocal();
 
-  const filteredOrders = useMemo(() => {
-    return activeOrders.filter(o => {
+  const enPeriodo = (o) => {
       const d = parseFecha(o.fecha);
       if (period === 'hoy')  return o.fecha === todayStr;
       if (period === 'mes')  return d.getFullYear() === cy && d.getMonth() === cm;
       if (period === 'trim') { const qs = Math.floor(cm/3)*3; return d.getFullYear() === cy && d.getMonth() >= qs && d.getMonth() < qs+3; }
       if (period === 'año')  return d.getFullYear() === cy;
       return true;
-    });
-  }, [orders, period]);
+  };
+  const filteredOrders = useMemo(() => activeOrders.filter(enPeriodo), [orders, period]);
+  // Todos los del período, también los rebotados: su envío ya se pagó
+  const envios = useMemo(() => resumenEnvios(orders.filter(enPeriodo)), [orders, period]);
 
   // Use costs saved on the order (shirtCost / dtfCost) — set at order-creation time.
   // Falls back to catalog lookup for orders created before these fields existed.
@@ -3777,7 +3864,7 @@ function Metricas({ orders = [], designs = [], payConfig = PAY_CONFIG_DEFAULT, a
     const gastos = expensesForPeriod(adSpend, fixedExpenses, 'hoy', now); // publicidad hoy + fijos/30
     const cobrado   = hoy.filter(o => !o.payStatus?.endsWith('-pending')).reduce((a,o) => a + o.total, 0);
     const pendiente = hoy.filter(o =>  o.payStatus?.endsWith('-pending')).reduce((a,o) => a + o.total, 0);
-    return { pedidos: hoy.length, bruta, ganancia: bruta - inv - com - gastos.total, cobrado, pendiente };
+    return { pedidos: hoy.length, bruta, ganancia: bruta - inv - com - resumenEnvios(orders.filter(o => o.fecha === todayStr)).total - gastos.total, cobrado, pendiente };
   }, [orders, payConfig, adSpend, fixedExpenses]);
 
   const kpis = useMemo(() => {
@@ -3786,10 +3873,10 @@ function Metricas({ orders = [], designs = [], payConfig = PAY_CONFIG_DEFAULT, a
     const inversion   = filteredOrders.reduce((a,o) => a + calcInversion(o), 0);
     const comisiones  = filteredOrders.reduce((a,o) => a + calcComisionNeta(o, payConfig), 0);
     const gastos      = expensesForPeriod(adSpend, fixedExpenses, period, now); // { ads, fixed, total }
-    const ganancia    = bruta - inversion - comisiones - gastos.total;
+    const ganancia    = bruta - inversion - comisiones - envios.total - gastos.total;
     const margen      = bruta > 0 ? (ganancia/bruta)*100 : 0;
-    return { bruta, recolectado, inversion, comisiones, publicidad: gastos.ads, fijos: gastos.fixed, ganancia, margen };
-  }, [filteredOrders, payConfig, adSpend, fixedExpenses, period]);
+    return { bruta, recolectado, inversion, comisiones, envios: envios.total, publicidad: gastos.ads, fijos: gastos.fixed, ganancia, margen };
+  }, [filteredOrders, envios, payConfig, adSpend, fixedExpenses, period]);
 
   const weekData = useMemo(() => {
     const monthOrders = activeOrders.filter(o => { const d=parseFecha(o.fecha); return d.getFullYear()===cy && d.getMonth()===cm; });
@@ -3839,6 +3926,14 @@ function Metricas({ orders = [], designs = [], payConfig = PAY_CONFIG_DEFAULT, a
       map[key].inversion+=calcInversion(o);
       map[key].comisiones+=calcComisionNeta(o, payConfig);
     });
+    orders.forEach(o => {
+      const costo = envioDe(o).costo;
+      if (!costo) return;
+      const d=parseFecha(o.fecha);
+      const key=`${MES_LABELS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`;
+      if (!map[key]) map[key]={mes:key,bruta:0,recolectada:0,inversion:0,comisiones:0,year:d.getFullYear(),month:d.getMonth()};
+      map[key].envios=(map[key].envios||0)+costo;
+    });
     const curKey=`${MES_LABELS[cm]} ${String(cy).slice(2)}`;
     const pad = n => String(n).padStart(2,'0');
     const fixedM = fixedMonthlyTotal(fixedExpenses);
@@ -3848,7 +3943,7 @@ function Metricas({ orders = [], designs = [], payConfig = PAY_CONFIG_DEFAULT, a
       .map(m=>{
         const start=`${m.year}-${pad(m.month+1)}-01`, end=`${m.year}-${pad(m.month+1)}-${pad(new Date(m.year,m.month+1,0).getDate())}`;
         const gastos = adSpendInRange(adSpend, start, end) + fixedM; // publicidad del mes + fijos mensuales
-        const ganancia = m.bruta - m.inversion - m.comisiones - gastos;
+        const ganancia = m.bruta - m.inversion - m.comisiones - (m.envios||0) - gastos;
         return {...m, gastos, ganancia, margen: m.bruta>0?(ganancia/m.bruta)*100:0, current:m.mes===curKey};
       });
   }, [orders, payConfig, adSpend, fixedExpenses]);
@@ -3924,6 +4019,7 @@ function Metricas({ orders = [], designs = [], payConfig = PAY_CONFIG_DEFAULT, a
             { lbl: 'Venta bruta', val: kpis.bruta, color: 'var(--text)', op: '' },
             { lbl: 'Inversión', val: kpis.inversion, color: 'var(--warn)', op: '−' },
             { lbl: 'Comisiones', val: kpis.comisiones, color: 'var(--warn)', op: '−' },
+            { lbl: 'Envíos', val: kpis.envios, color: 'var(--warn)', op: '−' },
             { lbl: 'Publicidad', val: kpis.publicidad, color: 'var(--warn)', op: '−' },
             { lbl: 'Gastos fijos', val: kpis.fijos, color: 'var(--warn)', op: '−' },
           ].map((x, i) => (
@@ -3941,6 +4037,11 @@ function Metricas({ orders = [], designs = [], payConfig = PAY_CONFIG_DEFAULT, a
             <span style={{ color: kpis.ganancia >= 0 ? 'var(--ok)' : 'var(--accent)', fontWeight: 500, fontSize: 'var(--fs-m)' }}>{L(kpis.ganancia)}</span>
           </div>
         </div>
+        {envios.faltan.length > 0 && (
+          <div style={{ margin: '0 20px 16px', padding: '10px 14px', borderLeft: '3px solid var(--danger)', background: '#0B0B0B', fontSize: 'var(--fs-s)', color: 'var(--text)' }}>
+            Falta el costo de envío de {envios.faltan.length} {envios.faltan.length === 1 ? 'pedido' : 'pedidos'}: {envios.faltan.slice(0, 12).map(n => `#${n}`).join(', ')}{envios.faltan.length > 12 ? ` y ${envios.faltan.length - 12} más` : ''}. La ganancia todavía no lo resta. Se anota en Ventas, en la columna Envío.
+          </div>
+        )}
       </div>
 
       <div className="metrics-grid">
@@ -4063,14 +4164,14 @@ function Ventas({ orders, onOrderUpdate, onOrderDelete, payConfig = PAY_CONFIG_D
   const exportCSV = () => {
     const rowGan = (o) => {
       const inv = (o.items||[]).reduce((a,i) => a + ((i.shirtCost||0)+(i.dtfCost||0))*(i.q||1), 0);
-      return o.total - inv - calcComisionNeta(o, payConfig);
+      return o.total - inv - calcComisionNeta(o, payConfig) - envioDe(o).costo;
     };
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const headers = ['Orden','Fecha','Cliente','Teléfono','Departamento','Canal','Dirección','Piezas','Total','Inversión','Comisión','Ganancia','Estado','Pago','Estado Pago','Nota','Detalle del origen','Recompra'];
+    const headers = ['Orden','Fecha','Cliente','Teléfono','Departamento','Canal','Dirección','Piezas','Total','Inversión','Comisión','Ganancia','Estado','Pago','Estado Pago','Nota','Detalle del origen','Recompra','Envío','Quién cubrió el envío'];
     const rows = sortedFiltered.map(o => {
       const inv = (o.items||[]).reduce((a,i) => a + ((i.shirtCost||0)+(i.dtfCost||0))*(i.q||1), 0);
       const piezasStr = (o.items||[]).map(i => { const d = designs.find(x=>x.id===i.d); return `${d?.name||i.d} T${i.s} ×${i.q}`; }).join(' | ');
-      return [o.n, o.fecha, o.cliente, o.phone||'', o.ciudad, o.canal, o.direccion||'', piezasStr, o.total, inv, calcComisionNeta(o, payConfig), rowGan(o), STATUS_LABELS[o.estado]||o.estado, o.pay, o.payStatus, o.nota||'', o.canalDet||'', orders.some(x => x.n !== o.n && mismoTel(x.phone, o.phone) && (x.fecha < o.fecha || (x.fecha === o.fecha && x.n < o.n))) ? 'Sí' : 'No'].map(esc).join(',');
+      return [o.n, o.fecha, o.cliente, o.phone||'', o.ciudad, o.canal, o.direccion||'', piezasStr, o.total, inv, calcComisionNeta(o, payConfig), rowGan(o), STATUS_LABELS[o.estado]||o.estado, o.pay, o.payStatus, o.nota||'', o.canalDet||'', orders.some(x => x.n !== o.n && mismoTel(x.phone, o.phone) && (x.fecha < o.fecha || (x.fecha === o.fecha && x.n < o.n))) ? 'Sí' : 'No', ...(e => !e.aplica ? ['', ''] : [e.falta ? 'Falta' : e.costo, ENVIO_POR[o.envioPor] || (e.mano ? ENVIO_POR.mano : '')])(envioDe(o))].map(esc).join(',');
     });
     const csv = '﻿' + [headers.map(esc).join(','), ...rows].join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -4138,8 +4239,11 @@ function Ventas({ orders, onOrderUpdate, onOrderDelete, payConfig = PAY_CONFIG_D
   const rowGanancia = (o) => {
     const inv     = (o.items || []).reduce((a, i) => a + ((i.shirtCost || 0) + (i.dtfCost || 0)) * (i.q || 1), 0);
     const comNeta = calcComisionNeta(o, payConfig);
-    return o.total - inv - comNeta;
+    return o.total - inv - comNeta - envioDe(o).costo;
   };
+  const enviosLista = resumenEnvios(filtered);
+  // Anotar un costo quita «Entrega en mano» si estaba puesto
+  const guardarEnvio = (o, costo) => onOrderUpdate(o.n, { envioCosto: costo, ...(costo > 0 && o.envioPor === 'mano' ? { envioPor: null } : {}) });
 
   const sortedFiltered = [...filtered].sort((a, b) => {
     let va, vb;
@@ -4240,6 +4344,7 @@ function Ventas({ orders, onOrderUpdate, onOrderDelete, payConfig = PAY_CONFIG_D
                   { col: null,       label: 'Piezas',   align: 'left' },
                   { col: 'total',    label: 'Total',    align: 'right' },
                   { col: null,       label: 'Comisión', align: 'right' },
+                  { col: null,       label: 'Envío',    align: 'right' },
                   { col: 'ganancia', label: 'Ganancia', align: 'right' },
                   { col: null,       label: 'Pago',     align: 'left' },
                   { col: 'estado',   label: 'Estado',   align: 'left' },
@@ -4256,6 +4361,7 @@ function Ventas({ orders, onOrderUpdate, onOrderDelete, payConfig = PAY_CONFIG_D
             <tbody>
               {sortedFiltered.map(o => {
                 const ganancia = rowGanancia(o);
+                const envio = envioDe(o);
                 return (
                   <tr key={o.n} style={{ cursor: 'pointer' }} onClick={() => setModalOrder(o.n)}>
                     <td className="order-n">#{o.n}</td>
@@ -4275,7 +4381,12 @@ function Ventas({ orders, onOrderUpdate, onOrderDelete, payConfig = PAY_CONFIG_D
                     </td>
                     <td className="num">{L(o.total)}</td>
                     <td className="num dim">{(() => { const c = calcComisionNeta(o, payConfig); return c > 0 ? '−' + L(c) : '—'; })()}</td>
-                    <td className="num" style={{ color: 'var(--ok)', fontWeight: 500 }}>{L(ganancia)}</td>
+                    {envio.aplica
+                      ? <td className="num" onClick={e => e.stopPropagation()} style={{ cursor: 'default' }}>
+                          <CampoNumero valor={typeof o.envioCosto === 'number' ? o.envioCosto : null} onGuardar={v => guardarEnvio(o, v)} etiqueta={`Costo de envío del pedido ${o.n}`} placeholder={envio.falta ? 'Falta' : envio.mano ? 'En mano' : '—'} falta={envio.falta} ancho={84} />
+                        </td>
+                      : <td className="num dim">—</td>}
+                    <td className="num" style={{ color: 'var(--ok)', fontWeight: 500 }}>{L(ganancia)}{envio.falta && <div style={{ fontSize: 'var(--fs-s)', fontWeight: 400, color: 'var(--danger)' }}>falta envío</div>}</td>
                     <td onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setEstadoMenu(null); setPayMenu({ orderN: o.n, pay: o.pay, x: r.left, y: r.bottom + 4 }); }}>
                       <span style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                         <PayBadge s={o.payStatus} />
@@ -4313,6 +4424,7 @@ function Ventas({ orders, onOrderUpdate, onOrderDelete, payConfig = PAY_CONFIG_D
             <span className="muted">RECOLECTADO <span style={{ color: 'var(--ok)' }}>{L(recolectado)}</span></span>
             <span className="muted">PEND. BOXFUL <span style={{ color: 'var(--warn)' }}>{L(pendienteBoxful)}</span></span>
             <span className="muted">COMISIONES <span style={{ color: 'var(--text)' }}>−{L(filtered.reduce((a, o) => a + calcComisionNeta(o, payConfig), 0))}</span></span>
+            {(enviosLista.total > 0 || enviosLista.faltan.length > 0) && <span className="muted">ENVÍOS <span style={{ color: 'var(--text)' }}>−{L(enviosLista.total)}</span>{enviosLista.faltan.length > 0 && <span style={{ color: 'var(--danger)' }}> · FALTAN {enviosLista.faltan.length}</span>}</span>}
           </div>
         </div>
       </div>
@@ -4332,6 +4444,7 @@ function Ventas({ orders, onOrderUpdate, onOrderDelete, payConfig = PAY_CONFIG_D
             onClose={() => setModalOrder(null)}
             onUpdateEstado={(s) => updateEstado(o.n, s)}
             onUpdatePay={(s) => { onOrderUpdate(o.n, { payStatus: s }); }}
+            onUpdate={(patch) => onOrderUpdate(o.n, patch)} onGuardarEnvio={(v) => guardarEnvio(o, v)}
             onDelete={() => { onOrderDelete(o.n); setModalOrder(null); }}
           />
         );
@@ -4340,10 +4453,12 @@ function Ventas({ orders, onOrderUpdate, onOrderDelete, payConfig = PAY_CONFIG_D
   );
 }
 
-function OrderModal({ order: o, designs, prendas, payConfig = PAY_CONFIG_DEFAULT, onClose, onUpdateEstado, onUpdatePay, onDelete }) {
+function OrderModal({ order: o, designs, prendas, payConfig = PAY_CONFIG_DEFAULT, onClose, onUpdateEstado, onUpdatePay, onUpdate, onGuardarEnvio, onDelete }) {
   const inversion  = (o.items || []).reduce((a, i) => a + ((i.shirtCost || 0) + (i.dtfCost || 0)) * (i.q || 1), 0);
   const comNeta    = calcComisionNeta(o, payConfig);
-  const ganancia   = o.total - inversion - comNeta;
+  const envio      = envioDe(o);
+  const conComision = (payConfig.find(m => m.id === o.pay) || {}).comisionPct > 0;
+  const ganancia   = o.total - inversion - comNeta - envio.costo;
   const [zoomedImg, setZoomedImg] = useState(null); // { src, name }
 
   useEffect(() => {
@@ -4380,6 +4495,7 @@ function OrderModal({ order: o, designs, prendas, payConfig = PAY_CONFIG_DEFAULT
       <div class="row"><span class="label">Venta</span><span>L ${o.total.toLocaleString()}</span></div>
       <div class="row"><span class="label">Inversión</span><span>L ${inversion.toLocaleString()}</span></div>
       ${comNeta > 0 ? `<div class="row"><span class="label">Comisión</span><span>-L ${comNeta.toLocaleString()}</span></div>` : ''}
+      ${envio.aplica && !envio.mano ? `<div class="row"><span class="label">Envío</span><span>${envio.falta ? 'Falta anotarlo' : `-L ${envio.costo.toLocaleString()}`}</span></div>` : ''}
       <div class="row big"><span>GANANCIA</span><span>L ${ganancia.toLocaleString()}</span></div>
       <div style="margin-top:24px;font-size:10px;color:#999;text-align:center">TOONED HN · Sistema Operativo Interno</div>
     </body></html>`);
@@ -4529,6 +4645,27 @@ function OrderModal({ order: o, designs, prendas, payConfig = PAY_CONFIG_DEFAULT
                 </div>
               </div>
 
+              {/* Envío real: solo se anota, no toca el total ni lo demás del pedido */}
+              {envio.aplica && (
+                <div>
+                  <div className="mono" style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 8 }}>Envío</div>
+                  <EnvioPor valor={o.envioPor || (envio.mano ? 'mano' : null)} onCambio={(id) => onUpdate({ envioPor: id, ...(id === 'mano' ? { envioCosto: null } : {}) })} />
+                  {!envio.mano && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 10 }}>
+                      <span style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)' }}>Lo que nos costó (L)</span>
+                      <CampoNumero valor={typeof o.envioCosto === 'number' ? o.envioCosto : null} onGuardar={onGuardarEnvio} etiqueta="Costo del envío" placeholder="Falta" falta={envio.falta} ancho={100} />
+                    </div>
+                  )}
+                  {conComision && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 10 }}>
+                      <span style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)' }}>Comisión cobrada (L)</span>
+                      <CampoNumero valor={typeof o.comisionReal === 'number' ? o.comisionReal : null} onGuardar={(v) => onUpdate({ comisionReal: v })} etiqueta="Comisión cobrada" placeholder={comNeta.toFixed(2)} ancho={100} />
+                    </div>
+                  )}
+                  {['rebotado', 'perdido'].includes(o.estado) && envio.costo > 0 && <div style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)', marginTop: 10 }}>Este pedido no cuenta como venta, pero su envío sí se resta en Métricas.</div>}
+                </div>
+              )}
+
               {/* Financial */}
               <div style={{ marginTop: 'auto', paddingTop: 16, borderTop: '1px solid var(--line)' }}>
                 <div className="mono" style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 10 }}>Liquidación</div>
@@ -4536,6 +4673,7 @@ function OrderModal({ order: o, designs, prendas, payConfig = PAY_CONFIG_DEFAULT
                   ['Venta', L(o.total), 'var(--text)'],
                   ['Inversión', '−' + L(inversion), 'var(--warn)'],
                   ['Comisión', comNeta > 0 ? '−' + L(comNeta) : '—', comNeta > 0 ? 'var(--warn)' : 'var(--dim)'],
+                  ...(envio.aplica ? [['Envío', envio.falta ? 'Falta' : envio.mano ? 'En mano' : '−' + L(envio.costo), envio.falta ? 'var(--danger)' : envio.costo > 0 ? 'var(--warn)' : 'var(--dim)']] : []),
                 ].map(([k, v, col]) => (
                   <div key={k} style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', borderBottom: '1px solid var(--line)' }}>
                     <span className="mono" style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)' }}>{k}</span>
@@ -5985,7 +6123,8 @@ function Clientes({ clients, setClients, orders, payConfig = PAY_CONFIG_DEFAULT 
                               : <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                                   {clientOrders.map(o => {
                                     const inv = (o.items||[]).reduce((a,i) => a + ((i.shirtCost||0)+(i.dtfCost||0))*(i.q||1), 0);
-                                    const gan = o.total - inv - calcComisionNeta(o, payConfig);
+                                    const envio = envioDe(o);
+                                    const gan = o.total - inv - calcComisionNeta(o, payConfig) - envio.costo;
                                     return (
                                       <div key={o.n} style={{ display: 'grid', gridTemplateColumns: '60px 1fr auto auto auto', gap: 16, alignItems: 'center', padding: '10px 14px', background: 'var(--card)', border: '1px solid var(--line)' }}>
                                         <div className="mono" style={{ fontWeight: 500, fontSize: 'var(--fs-m)', color: 'var(--accent)' }}>#{o.n}</div>
@@ -5997,6 +6136,7 @@ function Clientes({ clients, setClients, orders, payConfig = PAY_CONFIG_DEFAULT 
                                         <div className="mono" style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)', textAlign: 'right' }}>
                                           <div>{L(o.total)}</div>
                                           <div style={{ color: gan >= 0 ? 'var(--ok)' : 'var(--accent)', fontSize: 'var(--fs-s)' }}>+{L(gan)}</div>
+                                          {envio.falta && <div style={{ color: 'var(--danger)' }}>falta envío</div>}
                                         </div>
                                         <div className="mono" style={{ fontSize: 'var(--fs-s)', color: 'var(--dim)' }}>{o.fecha.slice(5)}</div>
                                       </div>
@@ -6122,7 +6262,7 @@ function Configuracion({ payConfig, setPayConfig, stockThreshold = 3, setStockTh
       <div className="page-head">
         <div>
           <div className="page-title">Configuración</div>
-          <div className="page-desc">Administrá los métodos de pago, el costo de envío por método y el porcentaje de comisión.</div>
+          <div className="page-desc">Administrá los métodos de pago, el costo de envío por método y el porcentaje de comisión. Desde diciembre de 2026 el envío real se anota en cada pedido, y «Valor real» solo sirve para estimar una venta nueva.</div>
         </div>
       </div>
 
@@ -7983,7 +8123,7 @@ function App({ onLogout }) {
     const gananciaBruta = periodOrders.reduce((a, o) => {
       const inv = (o.items || []).reduce((s, i) => s + ((i.shirtCost || 0) + (i.dtfCost || 0)) * (i.q || 1), 0);
       return a + (o.total || 0) - inv - calcComisionNeta(o, payConfig);
-    }, 0);
+    }, 0) - resumenEnvios(orders.filter(o => enPeriodo(o.fecha))).total;
     // Gastos del período: publicidad por fecha + fijos por meses transcurridos
     const ads = (adSpend || []).filter(e => e.fecha && enPeriodo(e.fecha)).reduce((a, e) => a + (Number(e.monto) || 0), 0);
     const primera = activos.map(o => o.fecha).filter(Boolean).sort()[0];

@@ -1,7 +1,7 @@
-// TOONED OS — Service Worker v28
+// TOONED OS — Service Worker v29
 // Red primero para la app (así cada actualización llega sola) y caché solo
 // como respaldo sin conexión. Firebase, fuentes y CDN pasan directo.
-const CACHE = 'tooned-os-v28';
+const CACHE = 'tooned-os-v29';
 const SHELL = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', e => {

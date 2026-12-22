@@ -1,4 +1,4 @@
-﻿<!doctype html><!-- TOONED OS v2.21 -->
+﻿<!doctype html><!-- TOONED OS v2.22 -->
 <html lang="es">
 <head>
 <meta charset="utf-8" />
@@ -335,6 +335,7 @@ input, select, textarea { font-family: inherit; color: inherit; cursor: text; us
 }
 .input::placeholder { color: var(--dim); }
 .select option, select option { background: #1A1A1A; color: #E0E0E0; }
+[hidden] { display: none !important; }
 .segmented {
   display: inline-flex;
   border: 1px solid var(--line-2);
@@ -2283,25 +2284,48 @@ function adSpendInRange(list, startStr, endStr) {
   return (list || []).filter(e => e.fecha && e.fecha >= startStr && e.fecha <= endStr)
                      .reduce((a, e) => a + (Number(e.monto) || 0), 0);
 }
+// ── Contar desde (v2.22) ──
+// Ventas, Métricas, Gastos, Embudo y la barra de arriba solo cuentan lo de esta fecha en adelante.
+// Lo anterior sigue guardado igual y se ve en «Historial». Clientes y recompra usan todos los pedidos.
+// Se cambia en Configuración; vacío = contar todo.
+const CUENTA_DESDE = '2026-12-16';
+const separarPorFecha = (lista, desde) => ({
+  cuenta: desde ? (lista || []).filter(x => (x.fecha || '') >= desde) : (lista || []),
+  antes: desde ? (lista || []).filter(x => (x.fecha || '') < desde) : [],
+});
+const fechaCorta = (f) => { const d = parseFecha(f); return `${d.getDate()} ${['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][d.getMonth()]}${d.getFullYear() === new Date().getFullYear() ? '' : ` ${d.getFullYear()}`}`; };
+const diaAntes = (f) => { const d = parseFecha(f); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+// Fijos entre dos fechas (inclusive): un mes completo pesa entero y uno a medias, por sus días
+function fijosEntre(fixedExpenses, ini, fin) {
+  let peso = 0;
+  if (!ini || ini > fin) return 0;
+  for (let y = Number(ini.slice(0, 4)), m = Number(ini.slice(5, 7)); `${y}-${pad2(m)}` <= fin.slice(0, 7); m === 12 ? (y++, m = 1) : m++) {
+    const dias = new Date(y, m, 0).getDate(), mes = `${y}-${pad2(m)}`;
+    const a = ini.slice(0, 7) === mes ? Number(ini.slice(8)) : 1, b = fin.slice(0, 7) === mes ? Number(fin.slice(8)) : dias;
+    peso += (b - a + 1) / dias;
+  }
+  return fixedMonthlyTotal(fixedExpenses) * peso;
+}
 // Gastos (publicidad + fijos) imputables a un período de Métricas.
 // period: 'hoy'|'mes'|'trim'|'año'|'todo'; devuelve { ads, fixed, total } redondeado.
-function expensesForPeriod(adSpend, fixedExpenses, period, now = new Date()) {
+function expensesForPeriod(adSpend, fixedExpenses, period, now = new Date(), desde = '') {
   const y = now.getFullYear(), m = now.getMonth();
   const pad = n => String(n).padStart(2, '0');
   const ymd = (yy, mm, dd) => `${yy}-${pad(mm + 1)}-${pad(dd)}`;
   const lastDay = mm => new Date(y, mm + 1, 0).getDate();
   const fixedM = fixedMonthlyTotal(fixedExpenses);
+  const entre = (ini, fin) => { const i = desde > ini ? desde : ini; ads = adSpendInRange(adSpend, i, fin); fixed = fijosEntre(fixedExpenses, i, fin); };
   let ads = 0, fixed = 0;
   if (period === 'hoy') {
     const t = ymd(y, m, now.getDate());
     ads = adSpendInRange(adSpend, t, t); fixed = fixedM / 30; // prorrateo diario
   } else if (period === 'mes') {
-    ads = adSpendInRange(adSpend, ymd(y, m, 1), ymd(y, m, lastDay(m))); fixed = fixedM;
+    entre(ymd(y, m, 1), ymd(y, m, lastDay(m)));
   } else if (period === 'trim') {
     const qs = Math.floor(m / 3) * 3;
-    ads = adSpendInRange(adSpend, ymd(y, qs, 1), ymd(y, qs + 2, lastDay(qs + 2))); fixed = fixedM * 3;
+    entre(ymd(y, qs, 1), ymd(y, qs + 2, lastDay(qs + 2)));
   } else if (period === 'año') {
-    ads = adSpendInRange(adSpend, ymd(y, 0, 1), ymd(y, 11, 31)); fixed = fixedM * 12;
+    entre(ymd(y, 0, 1), ymd(y, 11, 31));
   } else {
     ads = (adSpend || []).reduce((a, e) => a + (Number(e.monto) || 0), 0); fixed = fixedM;
   }
@@ -2705,6 +2729,7 @@ const SAMPLE_ORDERS = [];
 // expose
 Object.assign(window, {
   L, SHIRT_COLORS, CHANNELS, CANAL_PREGUNTA, PAY_METHODS, PAY_CONFIG_DEFAULT, CITIES, CATALOG, CatThumb, calcComisionNeta,
+  CUENTA_DESDE, separarPorFecha, fechaCorta, diaAntes, fijosEntre,
   ENVIO_DESDE, ENVIO_POR, conEnvioReal, esEnMano, envioDe, resumenEnvios, envioSugerido,
   STATUSES, STATUS_LABELS, PAY_STATUS_LABELS, SAMPLE_ORDERS,
   PRENDAS, PRENDA_TIPOS, DTF_SIZES, DTF_STOCK,
@@ -2816,12 +2841,25 @@ function EnvioPor({ valor, onCambio }) {
   );
 }
 
-Object.assign(window, { Icon, StatusBadge, PayBadge, ColorDot, ToonedLogo, CampoNumero, EnvioPor });
+// Cambia entre lo que cuenta y lo de antes
+function BarraHistorial({ desde, historial, setHistorial, n }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 20 }}>
+      <div className="segmented">
+        <button className={!historial ? 'on' : ''} onClick={() => setHistorial(false)}>Desde el {fechaCorta(desde)}</button>
+        <button className={historial ? 'on' : ''} onClick={() => setHistorial(true)}>Historial</button>
+      </div>
+      {historial && <span style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)' }}>Lo anterior al {fechaCorta(desde)}: {n} pedidos. Está guardado, pero no cuenta en los totales.</span>}
+    </div>
+  );
+}
+
+Object.assign(window, { Icon, StatusBadge, PayBadge, ColorDot, ToonedLogo, CampoNumero, EnvioPor, BarraHistorial });
 
 </script>
 <script type="text/babel">
 // Nueva Venta — multi-step flow
-function NuevaVenta({ onOrderCreated, onReset, nextOrderNumber, clients = [], payConfig = PAY_CONFIG_DEFAULT, onClientCreated, prendas = PRENDAS, designs = CATALOG, stock = {}, initialCliente = null, onPrefillConsumed, orders = [], adSpend = [], dtfSizes = DTF_SIZES, tarifas }) {
+function NuevaVenta({ onOrderCreated, onReset, nextOrderNumber, clients = [], payConfig = PAY_CONFIG_DEFAULT, onClientCreated, prendas = PRENDAS, designs = CATALOG, stock = {}, initialCliente = null, onPrefillConsumed, orders = [], adSpend = [], dtfSizes = DTF_SIZES, tarifas, desde = '' }) {
   const [step, setStep] = useState(1);
   const [cliente, setCliente] = useState(initialCliente || { nombre: '', contacto: '', ciudad: '', canal: '', direccion: '' });
   const [canalDet, setCanalDet] = useState('');
@@ -2935,7 +2973,7 @@ function NuevaVenta({ onOrderCreated, onReset, nextOrderNumber, clients = [], pa
         ))}
       </div>
 
-      {step === 1 && <Step1Cliente cliente={cliente} setCliente={setCliente} clients={clients} onClientCreated={onClientCreated} nota={nota} setNota={setNota} canalDet={canalDet} setCanalDet={setCanalDet} fecha={fecha} setFecha={setFecha} orders={orders} adSpend={adSpend} />}
+      {step === 1 && <Step1Cliente cliente={cliente} setCliente={setCliente} clients={clients} onClientCreated={onClientCreated} nota={nota} setNota={setNota} canalDet={canalDet} setCanalDet={setCanalDet} fecha={fecha} setFecha={setFecha} orders={orders} adSpend={adSpend} desde={desde} />}
       {step === 2 && (
         <Step2Piezas
           pendingPrenda={pendingPrenda} setPendingPrenda={(id) => { setPendingPrenda(id); setPendingColor(null); setPendingSize(null); }}
@@ -3142,7 +3180,7 @@ function VariasVentas({ onVolver, onOrderCreated, nextOrderNumber, clients, orde
   );
 }
 
-function Step1Cliente({ cliente, setCliente, clients = [], onClientCreated, nota, setNota, canalDet, setCanalDet, fecha, setFecha, orders = [], adSpend = [] }) {
+function Step1Cliente({ cliente, setCliente, clients = [], onClientCreated, nota, setNota, canalDet, setCanalDet, fecha, setFecha, orders = [], adSpend = [], desde = '' }) {
   // Detalles ya usados con este origen (nombres de anuncios, quién recomendó) para no reescribirlos
   const detallesPrevios = (cliente.canal.startsWith('Anuncio') ? nombresDeAnuncio(orders, adSpend)
     : [...new Set(orders.filter(o => o.canal === cliente.canal && o.canalDet).map(o => o.canalDet))]).slice(0, 30);
@@ -3234,6 +3272,7 @@ function Step1Cliente({ cliente, setCliente, clients = [], onClientCreated, nota
           <label>Fecha de la venta</label>
           <input className="input mono" type="date" max={todayLocal()} value={fecha || todayLocal()} onChange={e => setFecha(e.target.value === todayLocal() ? '' : e.target.value)} />
           {fechaFutura && <span style={{ fontSize: 'var(--fs-s)', color: 'var(--danger)' }}>Esa fecha todavía no llega.</span>}
+          {desde && fecha && fecha < desde && <span style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)' }}>Es de antes del {fechaCorta(desde)}: va a quedar en el Historial y no cuenta en los totales.</span>}
         </div>
         <div className="field" style={{ gridColumn: '1 / -1' }}>
           <label>¿De dónde llegó? <span className="req">*</span></label>
@@ -3821,8 +3860,9 @@ Object.assign(window, { NuevaVenta });
 // Métricas dashboard — datos en tiempo real desde orders
 const MES_LABELS = ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
 
-function Metricas({ orders = [], designs = [], payConfig = PAY_CONFIG_DEFAULT, adSpend = [], fixedExpenses = [] }) {
-  const [period, setPeriod] = useState('mes');
+function Metricas({ orders = [], designs = [], payConfig = PAY_CONFIG_DEFAULT, adSpend = [], fixedExpenses = [], desde = '', historial = false }) {
+  const [periodo, setPeriod] = useState('mes');
+  const period = historial ? 'todo' : periodo;
   const now = new Date();
   const cy = now.getFullYear(), cm = now.getMonth();
 
@@ -3861,7 +3901,7 @@ function Metricas({ orders = [], designs = [], payConfig = PAY_CONFIG_DEFAULT, a
     const bruta = hoy.reduce((a,o) => a + o.total, 0);
     const inv   = hoy.reduce((a,o) => a + calcInversion(o), 0);
     const com   = hoy.reduce((a,o) => a + calcComisionNeta(o, payConfig), 0);
-    const gastos = expensesForPeriod(adSpend, fixedExpenses, 'hoy', now); // publicidad hoy + fijos/30
+    const gastos = expensesForPeriod(adSpend, fixedExpenses, 'hoy', now, desde); // publicidad hoy + fijos/30
     const cobrado   = hoy.filter(o => !o.payStatus?.endsWith('-pending')).reduce((a,o) => a + o.total, 0);
     const pendiente = hoy.filter(o =>  o.payStatus?.endsWith('-pending')).reduce((a,o) => a + o.total, 0);
     return { pedidos: hoy.length, bruta, ganancia: bruta - inv - com - resumenEnvios(orders.filter(o => o.fecha === todayStr)).total - gastos.total, cobrado, pendiente };
@@ -3872,11 +3912,13 @@ function Metricas({ orders = [], designs = [], payConfig = PAY_CONFIG_DEFAULT, a
     const recolectado = filteredOrders.filter(o => !o.payStatus?.endsWith('-pending')).reduce((a,o) => a + o.total, 0);
     const inversion   = filteredOrders.reduce((a,o) => a + calcInversion(o), 0);
     const comisiones  = filteredOrders.reduce((a,o) => a + calcComisionNeta(o, payConfig), 0);
-    const gastos      = expensesForPeriod(adSpend, fixedExpenses, period, now); // { ads, fixed, total }
+    const primera     = orders.map(o => o.fecha).filter(Boolean).sort()[0];
+    const viejos      = () => { const ads = Math.round(adSpend.reduce((a, e) => a + (Number(e.monto) || 0), 0)), fixed = Math.round(primera ? fijosEntre(fixedExpenses, `${primera.slice(0, 7)}-01`, diaAntes(desde)) : 0); return { ads, fixed, total: ads + fixed }; };
+    const gastos      = historial ? viejos() : expensesForPeriod(adSpend, fixedExpenses, period, now, desde); // { ads, fixed, total }
     const ganancia    = bruta - inversion - comisiones - envios.total - gastos.total;
     const margen      = bruta > 0 ? (ganancia/bruta)*100 : 0;
     return { bruta, recolectado, inversion, comisiones, envios: envios.total, publicidad: gastos.ads, fijos: gastos.fixed, ganancia, margen };
-  }, [filteredOrders, envios, payConfig, adSpend, fixedExpenses, period]);
+  }, [filteredOrders, envios, payConfig, adSpend, fixedExpenses, period, desde, historial]);
 
   const weekData = useMemo(() => {
     const monthOrders = activeOrders.filter(o => { const d=parseFecha(o.fecha); return d.getFullYear()===cy && d.getMonth()===cm; });
@@ -3917,6 +3959,7 @@ function Metricas({ orders = [], designs = [], payConfig = PAY_CONFIG_DEFAULT, a
 
   const monthlyHistory = useMemo(() => {
     const map = {};
+    const mayor = (a, b) => a > b ? a : b, menor = (a, b) => a < b ? a : b;
     activeOrders.forEach(o => {
       const d=parseFecha(o.fecha);
       const key=`${MES_LABELS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`;
@@ -3936,36 +3979,35 @@ function Metricas({ orders = [], designs = [], payConfig = PAY_CONFIG_DEFAULT, a
     });
     const curKey=`${MES_LABELS[cm]} ${String(cy).slice(2)}`;
     const pad = n => String(n).padStart(2,'0');
-    const fixedM = fixedMonthlyTotal(fixedExpenses);
     return Object.values(map)
       .sort((a,b)=>a.year!==b.year?a.year-b.year:a.month-b.month)
-      .slice(-6)
+      .slice(historial ? 0 : -6)
       .map(m=>{
         const start=`${m.year}-${pad(m.month+1)}-01`, end=`${m.year}-${pad(m.month+1)}-${pad(new Date(m.year,m.month+1,0).getDate())}`;
-        const gastos = adSpendInRange(adSpend, start, end) + fixedM; // publicidad del mes + fijos mensuales
+        const gastos = adSpendInRange(adSpend, start, end) + (historial ? fijosEntre(fixedExpenses, start, menor(end, diaAntes(desde))) : fijosEntre(fixedExpenses, mayor(start, desde), end)); // publicidad del mes + fijos
         const ganancia = m.bruta - m.inversion - m.comisiones - (m.envios||0) - gastos;
         return {...m, gastos, ganancia, margen: m.bruta>0?(ganancia/m.bruta)*100:0, current:m.mes===curKey};
       });
-  }, [orders, payConfig, adSpend, fixedExpenses]);
+  }, [orders, payConfig, adSpend, fixedExpenses, desde, historial]);
 
   const maxWeek = Math.max(...weekData.map(w=>w.v), 1);
-  const periodLabel = period==='hoy'?'HOY':period==='mes'?`${MES_LABELS[cm]} ${String(cy).slice(2)}`:period==='trim'?'TRIMESTRE':'AÑO';
+  const periodLabel = historial?`ANTES DEL ${fechaCorta(desde).toUpperCase()}`:period==='hoy'?'HOY':period==='mes'?`${MES_LABELS[cm]} ${String(cy).slice(2)}`:period==='trim'?'TRIMESTRE':'AÑO';
 
   return (
     <div>
       <div className="page-head">
         <div>
           <div className="page-title">Dashboard operativo</div>
-          <div className="page-desc">{filteredOrders.length} pedidos en el período · datos en tiempo real desde tus registros.</div>
+          <div className="page-desc">{filteredOrders.length} pedidos en el período · {historial ? `solo lo anterior al ${fechaCorta(desde)}` : desde ? `cuenta desde el ${fechaCorta(desde)}` : 'datos en tiempo real desde tus registros'}.</div>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
+        {!historial && <div style={{ display: 'flex', gap: 10 }}>
           <div className="segmented">
             <button className={period==='hoy' ?'on':''} onClick={()=>setPeriod('hoy')}>HOY</button>
             <button className={period==='mes'  ?'on':''} onClick={()=>setPeriod('mes')}>MES</button>
             <button className={period==='trim' ?'on':''} onClick={()=>setPeriod('trim')}>TRIM</button>
             <button className={period==='año'  ?'on':''} onClick={()=>setPeriod('año')}>AÑO</button>
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* ── Caja del día — panel siempre visible en HOY ── */}
@@ -4044,8 +4086,8 @@ function Metricas({ orders = [], designs = [], payConfig = PAY_CONFIG_DEFAULT, a
         )}
       </div>
 
-      <div className="metrics-grid">
-        <div className="panel crop">
+      <div className="metrics-grid" style={historial ? { gridTemplateColumns: '1fr' } : undefined}>
+        <div className="panel crop" style={historial ? { display: 'none' } : undefined}>
           <div className="panel-head">
             <div className="panel-title">VENTA POR SEMANA · <span className="dim">{periodLabel}</span></div>
             <span className="chip" style={{ marginLeft: 'auto' }}>
@@ -4114,7 +4156,7 @@ function Metricas({ orders = [], designs = [], payConfig = PAY_CONFIG_DEFAULT, a
         <div className="panel crop">
           <div className="panel-head">
             <div className="panel-title">HISTÓRICO POR MES</div>
-            <span className="chip" style={{ marginLeft: 'auto' }}>6 MESES</span>
+            <span className="chip" style={{ marginLeft: 'auto' }}>{historial ? 'ANTES' : '6 MESES'}</span>
           </div>
           {monthlyHistory.length===0
             ? <div style={{padding:24,color:'var(--muted)',fontFamily:'var(--font-mono)',fontSize: 'var(--fs-s)',textAlign:'center'}}>Sin datos históricos</div>
@@ -4152,7 +4194,7 @@ Object.assign(window, { Metricas });
 </script>
 <script type="text/babel">
 // Ventas table
-function Ventas({ orders, onOrderUpdate, onOrderDelete, payConfig = PAY_CONFIG_DEFAULT, designs = CATALOG, prendas = PRENDAS }) {
+function Ventas({ orders, onOrderUpdate, onOrderDelete, payConfig = PAY_CONFIG_DEFAULT, designs = CATALOG, prendas = PRENDAS, historial = false }) {
   const [filters, setFilters] = useState({ estado: 'all', pay: 'all', canal: 'all', fecha: 'all', desde: '', hasta: '', q: '' });
   const [sort, setSort] = useState({ col: 'n', dir: 'desc' }); // columna activa y dirección
   const [modalOrder, setModalOrder] = useState(null);
@@ -4401,7 +4443,7 @@ function Ventas({ orders, onOrderUpdate, onOrderDelete, payConfig = PAY_CONFIG_D
                     </td>
                     <td className="mono" style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)' }}>{o.fecha.slice(5)}</td>
                     <td onClick={e => e.stopPropagation()}>
-                      <button
+                      <button hidden={historial}
                         onClick={() => uiConfirm({ title: `Eliminar pedido #${o.n}`, message: `Cliente: ${o.cliente}\nEl stock de los ítems regresará al inventario.`, confirmLabel: 'Eliminar' }).then(ok => { if (ok) onOrderDelete(o.n); })}
                         title="Eliminar pedido"
                         style={{ color: 'var(--danger)', fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-m)', fontWeight: 500, padding: '2px 8px', border: '1px solid #3D1515', background: 'rgba(0,0,0,0.5)', cursor: 'pointer', opacity: 0.7, lineHeight: 1 }}
@@ -4445,7 +4487,7 @@ function Ventas({ orders, onOrderUpdate, onOrderDelete, payConfig = PAY_CONFIG_D
             onUpdateEstado={(s) => updateEstado(o.n, s)}
             onUpdatePay={(s) => { onOrderUpdate(o.n, { payStatus: s }); }}
             onUpdate={(patch) => onOrderUpdate(o.n, patch)} onGuardarEnvio={(v) => guardarEnvio(o, v)}
-            onDelete={() => { onOrderDelete(o.n); setModalOrder(null); }}
+            onDelete={historial ? null : () => { onOrderDelete(o.n); setModalOrder(null); }}
           />
         );
       })()}
@@ -4693,7 +4735,7 @@ function OrderModal({ order: o, designs, prendas, payConfig = PAY_CONFIG_DEFAULT
         {/* Footer actions */}
         <div style={{ padding: '14px 24px', borderTop: '1px solid var(--line)', display: 'flex', gap: 10, background: '#0F0F0F', flexShrink: 0 }}>
           <button className="btn sm ghost" onClick={printReceipt}><Icon name="dl" size={11} /> Imprimir recibo</button>
-          <button className="btn sm ghost" style={{ marginLeft: 'auto', color: 'var(--danger)', borderColor: '#3D1515' }}
+          <button hidden={!onDelete} className="btn sm ghost" style={{ marginLeft: 'auto', color: 'var(--danger)', borderColor: '#3D1515' }}
             onClick={() => uiConfirm({ title: `Eliminar pedido #${o.n}`, message: 'El stock de los ítems regresará al inventario.', confirmLabel: 'Eliminar' }).then(ok => { if (ok) onDelete(); })}>
             × Eliminar pedido
           </button>
@@ -6217,7 +6259,8 @@ Object.assign(window, { Clientes, ClienteForm });
 </script>
 <script type="text/babel">
 // Configuracion module
-function Configuracion({ payConfig, setPayConfig, stockThreshold = 3, setStockThreshold }) {
+function Configuracion({ payConfig, setPayConfig, stockThreshold = 3, setStockThreshold, cuentaDesde = '', setCuentaDesde = () => {} }) {
+  const [desdeForm, setDesdeForm] = useState(cuentaDesde || CUENTA_DESDE);
   const [editing, setEditing] = useState(null); // id being edited
   const [form, setForm] = useState({});
   const [showNew, setShowNew] = useState(false);
@@ -6383,6 +6426,22 @@ function Configuracion({ payConfig, setPayConfig, stockThreshold = 3, setStockTh
         El costo de envío se aplica cuando el cliente paga por adelantado. La comisión se descuenta del cálculo de ganancia en cada venta.
       </div>
 
+      {/* Desde cuándo cuenta el sistema */}
+      <div className="panel crop" style={{ marginTop: 24 }}>
+        <div className="panel-head"><div className="panel-title">CONTAR DESDE</div></div>
+        <div style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 260 }}>
+            <div style={{ fontWeight: 500, fontSize: 'var(--fs-m)', marginBottom: 4 }}>{cuentaDesde ? `Cuenta desde el ${fechaCorta(cuentaDesde)}` : 'Cuenta todos los pedidos'}</div>
+            <div style={{ color: 'var(--muted)', fontSize: 'var(--fs-s)', lineHeight: 1.5 }}>Lo anterior no se borra: queda en el Historial de Ventas, Métricas y Gastos. Los clientes y su historial se ven completos siempre.</div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <input id="contar-desde" aria-label="Contar desde" className="input mono" type="date" value={desdeForm} onChange={e => setDesdeForm(e.target.value)} style={{ width: 170, colorScheme: 'dark' }} />
+            <button className="btn sm primary" disabled={!desdeForm || desdeForm === cuentaDesde} onClick={() => setCuentaDesde(desdeForm)}>Guardar fecha</button>
+            <button className="btn sm ghost" disabled={!cuentaDesde} onClick={() => setCuentaDesde('')}>Contar todo</button>
+          </div>
+        </div>
+      </div>
+
       {/* Stock threshold */}
       <div className="panel crop" style={{ marginTop: 24 }}>
         <div className="panel-head">
@@ -6417,13 +6476,13 @@ Object.assign(window, { Configuracion });
 // ═══════════════════════════════════════════════════════════════
 // MÓDULO GASTOS — Publicidad + Gastos fijos mensuales
 // ═══════════════════════════════════════════════════════════════
-function Gastos({ adSpend, setAdSpend, fixedExpenses, setFixedExpenses, orders = [] }) {
+function Gastos({ adSpend, setAdSpend, fixedExpenses, setFixedExpenses, orders = [], desde = '', historial = false }) {
   const [tab, setTab] = useState('publicidad');
   const now = new Date();
   const pad = n => String(n).padStart(2, '0');
   const mStart = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
   const mEnd   = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate())}`;
-  const pubMes   = adSpendInRange(adSpend, mStart, mEnd);
+  const pubMes   = historial ? adSpend.reduce((a, e) => a + (Number(e.monto) || 0), 0) : adSpendInRange(adSpend, mStart, mEnd);
   const fijosMes = fixedMonthlyTotal(fixedExpenses);
 
   return (
@@ -6434,7 +6493,7 @@ function Gastos({ adSpend, setAdSpend, fixedExpenses, setFixedExpenses, orders =
           <div className="page-desc">Registrá el gasto de publicidad y los costos fijos mensuales. Se descuentan de la ganancia neta en Métricas.</div>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
-          <div className="chip">PUBLICIDAD · MES <span className="v mono">{L(pubMes)}</span></div>
+          <div className="chip">PUBLICIDAD · {historial ? 'HISTORIAL' : 'MES'} <span className="v mono">{L(pubMes)}</span></div>
           <div className="chip">FIJOS · MES <span className="v mono">{L(fijosMes)}</span></div>
         </div>
       </div>
@@ -6442,7 +6501,7 @@ function Gastos({ adSpend, setAdSpend, fixedExpenses, setFixedExpenses, orders =
       {/* Tab bar */}
       <div style={{ display: 'flex', gap: 0, borderBottom: '2px solid var(--line)', marginBottom: 32 }}>
         {[
-          { id: 'publicidad', label: 'Publicidad',     sub: `${L(pubMes)} este mes` },
+          { id: 'publicidad', label: 'Publicidad',     sub: `${L(pubMes)} ${historial ? 'en el historial' : 'este mes'}` },
           { id: 'fijos',      label: 'Fijos mensuales', sub: `${L(fijosMes)} / mes` },
         ].map(t => (
           <button key={t.id} onClick={() => setTab(t.id)} style={{ padding: '16px 28px', textAlign: 'left', borderBottom: tab === t.id ? '2px solid var(--accent)' : '2px solid transparent', marginBottom: '-2px' }}>
@@ -6452,15 +6511,16 @@ function Gastos({ adSpend, setAdSpend, fixedExpenses, setFixedExpenses, orders =
         ))}
       </div>
 
-      {tab === 'publicidad' && <PublicidadTab adSpend={adSpend} setAdSpend={setAdSpend} orders={orders} />}
+      {tab === 'publicidad' && <PublicidadTab adSpend={adSpend} setAdSpend={setAdSpend} orders={orders} desde={desde} historial={historial} />}
       {tab === 'fijos'      && <FijosTab fixedExpenses={fixedExpenses} setFixedExpenses={setFixedExpenses} />}
     </div>
   );
 }
 
 // Qué dejó cada anuncio: lo gastado contra los pedidos que lo tienen anotado como origen
-function PorAnuncio({ adSpend, orders }) {
-  const [todo, setTodo] = useState(false);
+function PorAnuncio({ adSpend, orders, historial = false }) {
+  const [verTodo, setTodo] = useState(false);
+  const todo = verTodo || historial;
   const mes = todayLocal().slice(0, 7);
   const entra = f => todo || String(f || '').startsWith(mes);
   const filas = {};
@@ -6476,7 +6536,7 @@ function PorAnuncio({ adSpend, orders }) {
     <div className="panel crop" style={{ marginBottom: 24 }}>
       <div className="panel-head">
         <div className="panel-title">POR ANUNCIO</div>
-        <div className="segmented" style={{ marginLeft: 'auto' }}>
+        <div className="segmented" style={{ marginLeft: 'auto', ...(historial ? { display: 'none' } : {}) }}>
           <button className={!todo ? 'on' : ''} onClick={() => setTodo(false)}>Este mes</button>
           <button className={todo ? 'on' : ''} onClick={() => setTodo(true)}>Todo</button>
         </div>
@@ -6500,7 +6560,7 @@ function PorAnuncio({ adSpend, orders }) {
   );
 }
 
-function PublicidadTab({ adSpend, setAdSpend, orders = [] }) {
+function PublicidadTab({ adSpend, setAdSpend, orders = [], desde = '', historial = false }) {
   const today = todayLocal();
   const [form, setForm] = useState({ fecha: today, plataforma: 'Instagram', monto: '', nota: '', anuncio: '' });
 
@@ -6524,7 +6584,8 @@ function PublicidadTab({ adSpend, setAdSpend, orders = [] }) {
 
   return (
     <div>
-      <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, padding: 20, marginBottom: 24 }}>
+      <div hidden={historial} style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, padding: 20, marginBottom: 24 }}>
+        {desde && form.fecha < desde && <div style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)', marginBottom: 12 }}>Es de antes del {fechaCorta(desde)}: va a quedar en el Historial.</div>}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 14, alignItems: 'end' }}>
           <div><label style={labelStyle}>Fecha</label><input type="date" style={fieldStyle} value={form.fecha} onChange={e => setForm(f => ({ ...f, fecha: e.target.value }))} /></div>
           <div><label style={labelStyle}>Plataforma</label><select style={fieldStyle} value={form.plataforma} onChange={e => setForm(f => ({ ...f, plataforma: e.target.value }))}>{GASTO_PLATAFORMAS.map(p => <option key={p} value={p}>{p}</option>)}</select></div>
@@ -6536,7 +6597,7 @@ function PublicidadTab({ adSpend, setAdSpend, orders = [] }) {
         </div>
       </div>
 
-      <PorAnuncio adSpend={adSpend} orders={orders} />
+      <PorAnuncio adSpend={adSpend} orders={orders} historial={historial} />
 
       <div className="panel crop">
         <table className="tbl">
@@ -6551,7 +6612,7 @@ function PublicidadTab({ adSpend, setAdSpend, orders = [] }) {
                 <td style={{ color: 'var(--muted)', fontSize: 'var(--fs-s)' }}>{e.nota || '—'}</td>
                 <td className="num" style={{ color: 'var(--warn)' }}>−{L(e.monto)}</td>
                 <td onClick={ev => ev.stopPropagation()} style={{ textAlign: 'right' }}>
-                  <button className="btn sm ghost" title="Eliminar" style={{ color: 'var(--accent)' }} onClick={() => del(e.id)}><Icon name="trash" size={11} /></button>
+                  <button hidden={historial} className="btn sm ghost" title="Eliminar" style={{ color: 'var(--accent)' }} onClick={() => del(e.id)}><Icon name="trash" size={11} /></button>
                 </td>
               </tr>
             ))}
@@ -6559,7 +6620,7 @@ function PublicidadTab({ adSpend, setAdSpend, orders = [] }) {
         </table>
         <div className="panel-footer">
           <div className="mono" style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)' }}>{adSpend.length} REGISTROS</div>
-          <div style={{ marginLeft: 'auto', fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-s)' }}><span className="muted">TOTAL HISTÓRICO </span><span style={{ color: 'var(--warn)' }}>−{L(total)}</span></div>
+          <div style={{ marginLeft: 'auto', fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-s)' }}><span className="muted">{historial ? 'TOTAL ANTERIOR' : desde ? `TOTAL DESDE EL ${fechaCorta(desde).toUpperCase()}` : 'TOTAL HISTÓRICO'} </span><span style={{ color: 'var(--warn)' }}>−{L(total)}</span></div>
         </div>
       </div>
     </div>
@@ -7702,6 +7763,8 @@ function App({ onLogout }) {
   const [designCats, setDesignCats] = useS(DESIGN_CATS_DEFAULT);
   const [payConfig, setPayConfig] = useS(PAY_CONFIG_DEFAULT);
   const [stockThreshold, setStockThreshold] = useS(3);
+  const [cuentaDesde, setCuentaDesde] = useS(CUENTA_DESDE);
+  const [historial, setHistorial] = useS(false);
   // Cotizador de personalizados: tarifas/costos (en config) y si ya se abrió (para no perder el diseño al cambiar de módulo)
   const [cotTarifas, setCotTarifas] = useS(CZ_DEFAULT);
   const [cotVisto, setCotVisto] = useS(false);
@@ -8001,6 +8064,7 @@ function App({ onLogout }) {
         if (cfDoc.data().designCats?.length) setDesignCats(cfDoc.data().designCats);
         if (cfDoc.data().stockThreshold != null) setStockThreshold(cfDoc.data().stockThreshold);
       }
+      if (cfDoc.exists && typeof cfDoc.data().cuentaDesde === 'string') setCuentaDesde(cfDoc.data().cuentaDesde);
       if (cfDoc.exists && cfDoc.data().cotizador) setCotTarifas({ ...CZ_DEFAULT, ...cfDoc.data().cotizador });
       if (exDoc.exists) {
         if (exDoc.data().adSpend?.length)       setAdSpend(exDoc.data().adSpend);
@@ -8077,7 +8141,7 @@ function App({ onLogout }) {
   };
   useE(() => { if (fbReady) fbSaveIfChanged('orders',  { items: orders }); },    [orders,  fbReady]);
   useE(() => { if (fbReady) fbSaveIfChanged('clients', { items: clients }); },   [clients, fbReady]);
-  useE(() => { if (fbReady) fbSaveIfChanged('config',  { payConfig, designCats, stockThreshold, cotizador: cotTarifas }); }, [payConfig, designCats, stockThreshold, cotTarifas, fbReady]);
+  useE(() => { if (fbReady) fbSaveIfChanged('config',  { payConfig, designCats, stockThreshold, cotizador: cotTarifas, cuentaDesde }); }, [payConfig, designCats, stockThreshold, cotTarifas, cuentaDesde, fbReady]);
   useE(() => { if (fbReady) fbSaveIfChanged('expenses', { adSpend, fixedExpenses }); }, [adSpend, fixedExpenses, fbReady]);
   useE(() => { if (fbReady) fbSaveIfChanged('prospects', { items: prospects }); }, [prospects, fbReady]);
   // Inventory saves are now EXPLICIT (scheduleInvSave) — never triggered reactively
@@ -8105,6 +8169,13 @@ function App({ onLogout }) {
     return alerts;
   }, [prendas, stock, dtfStock, designs, stockThreshold]);
 
+  // Lo que cuenta y lo de antes. Los pedidos completos (orders) siguen siendo los que se guardan.
+  const ped = React.useMemo(() => separarPorFecha(orders, cuentaDesde), [orders, cuentaDesde]);
+  const pau = React.useMemo(() => separarPorFecha(adSpend, cuentaDesde), [adSpend, cuentaDesde]);
+  const conHistorial = ['ventas', 'metricas', 'gastos'].includes(route) && (ped.antes.length > 0 || pau.antes.length > 0);
+  const enHistorial = historial && conHistorial;
+  useE(() => { if (!['ventas', 'metricas', 'gastos'].includes(route)) setHistorial(false); }, [route]);
+
   // Período de la barra superior: siempre arranca en el mes actual
   const [tickerPeriod, setTickerPeriod] = useS('mes');
   const tickerStats = React.useMemo(() => {
@@ -8115,7 +8186,7 @@ function App({ onLogout }) {
       const d = parseFecha(fecha);
       return d.getFullYear() === y && (tickerPeriod === 'año' || d.getMonth() === m);
     };
-    const activos = orders.filter(o => !['rebotado', 'perdido'].includes(o.estado));
+    const activos = ped.cuenta.filter(o => !['rebotado', 'perdido'].includes(o.estado));
     const periodOrders = activos.filter(o => enPeriodo(o.fecha));
     const venta = periodOrders.reduce((a, o) => a + (o.total || 0), 0);
     // Cobrado = pedidos ya pagados (transferencia/efectivo, o Boxful ya liquidado)
@@ -8123,15 +8194,15 @@ function App({ onLogout }) {
     const gananciaBruta = periodOrders.reduce((a, o) => {
       const inv = (o.items || []).reduce((s, i) => s + ((i.shirtCost || 0) + (i.dtfCost || 0)) * (i.q || 1), 0);
       return a + (o.total || 0) - inv - calcComisionNeta(o, payConfig);
-    }, 0) - resumenEnvios(orders.filter(o => enPeriodo(o.fecha))).total;
+    }, 0) - resumenEnvios(ped.cuenta.filter(o => enPeriodo(o.fecha))).total;
     // Gastos del período: publicidad por fecha + fijos por meses transcurridos
-    const ads = (adSpend || []).filter(e => e.fecha && enPeriodo(e.fecha)).reduce((a, e) => a + (Number(e.monto) || 0), 0);
+    const ads = pau.cuenta.filter(e => e.fecha && enPeriodo(e.fecha)).reduce((a, e) => a + (Number(e.monto) || 0), 0);
     const primera = activos.map(o => o.fecha).filter(Boolean).sort()[0];
-    const mesesTodo = primera ? Math.max(1, (y - parseFecha(primera).getFullYear()) * 12 + m - parseFecha(primera).getMonth() + 1) : 1;
-    const meses = tickerPeriod === 'mes' ? 1 : tickerPeriod === 'año' ? m + 1 : mesesTodo;
-    const ganancia = gananciaBruta - ads - fixedMonthlyTotal(fixedExpenses) * meses;
+    const esteMes = `${y}-${pad2(m + 1)}`, finMes = `${esteMes}-${pad2(new Date(y, m + 1, 0).getDate())}`;
+    const inicio = tickerPeriod === 'mes' || !primera && tickerPeriod === 'todo' ? `${esteMes}-01` : tickerPeriod === 'año' ? `${y}-01-01` : `${primera.slice(0, 7) < esteMes ? primera.slice(0, 7) : esteMes}-01`;
+    const ganancia = gananciaBruta - ads - fijosEntre(fixedExpenses, cuentaDesde > inicio ? cuentaDesde : inicio, finMes);
     const stockBajo = Object.values(stock).filter(v => v > 0 && v <= stockThreshold).length;
-    const boxfulPend = orders.filter(o => o.payStatus === 'boxful-pending' && !['rebotado','perdido'].includes(o.estado)).length;
+    const boxfulPend = ped.cuenta.filter(o => o.payStatus === 'boxful-pending' && !['rebotado','perdido'].includes(o.estado)).length;
     // Pre-venta total (mismo cálculo que en Embudo): SIEMPRE del mes en curso
     const ventaConfirmadaMes = activos.filter(o => { const d = parseFecha(o.fecha); return d.getFullYear() === y && d.getMonth() === m; }).reduce((a, o) => a + (o.total || 0), 0);
     const proyeccionEsperandoPago = (prospects || []).filter(p => p.etapa === 'esperando-pago').reduce((a, p) => a + (Number(p.proyeccion) || 0), 0);
@@ -8139,7 +8210,7 @@ function App({ onLogout }) {
     const label = tickerPeriod === 'todo' ? 'ACUMULADO' : tickerPeriod === 'año' ? String(y)
       : now.toLocaleDateString('es-HN', { month: 'short', year: '2-digit' }).toUpperCase().replace('.', '');
     return { label, venta, cobrado, ganancia, stockBajo, boxfulPend, preVentaTotal };
-  }, [orders, stock, stockThreshold, payConfig, adSpend, fixedExpenses, prospects, tickerPeriod]);
+  }, [ped, pau, cuentaDesde, stock, stockThreshold, payConfig, fixedExpenses, prospects, tickerPeriod]);
 
   const handleOrderCreated = (order) => {
     // Stamp initial estado log
@@ -8360,7 +8431,7 @@ function App({ onLogout }) {
             </div>
             {gSearchOpen && gSearch.trim().length >= 2 && (() => {
               const q = gSearch.toLowerCase();
-              const orderHits = orders.filter(o => `${o.n} ${o.cliente} ${o.ciudad}`.toLowerCase().includes(q)).slice(0, 4);
+              const orderHits = ped.cuenta.filter(o => `${o.n} ${o.cliente} ${o.ciudad}`.toLowerCase().includes(q)).slice(0, 4);
               const clientHits = clients.filter(c => `${c.nombre} ${c.phone}`.toLowerCase().includes(q)).slice(0, 3);
               const total = orderHits.length + clientHits.length;
               return (
@@ -8433,10 +8504,11 @@ function App({ onLogout }) {
         </div>
 
         <div className="content">
-          {route === 'nueva'      && <NuevaVenta key={orderKey} onOrderCreated={(o) => handleOrderCreated(o)} onReset={() => { setOrderKey(k => k + 1); setRoute('nueva'); }} nextOrderNumber={nextOrderNumber} clients={clients} payConfig={payConfig} onClientCreated={(c) => setClients(prev => prev.find(x => x.phone === c.phone) ? prev : [c, ...prev])} prendas={prendas} designs={designs} stock={stock} orders={orders} adSpend={adSpend} dtfSizes={dtfSizes} tarifas={cotTarifas} initialCliente={prefillCliente} onPrefillConsumed={() => setPrefillCliente(null)} />}
+          {conHistorial && <BarraHistorial desde={cuentaDesde} historial={enHistorial} setHistorial={setHistorial} n={ped.antes.length} />}
+          {route === 'nueva'      && <NuevaVenta key={orderKey} desde={cuentaDesde} onOrderCreated={(o) => handleOrderCreated(o)} onReset={() => { setOrderKey(k => k + 1); setRoute('nueva'); }} nextOrderNumber={nextOrderNumber} clients={clients} payConfig={payConfig} onClientCreated={(c) => setClients(prev => prev.find(x => x.phone === c.phone) ? prev : [c, ...prev])} prendas={prendas} designs={designs} stock={stock} orders={orders} adSpend={adSpend} dtfSizes={dtfSizes} tarifas={cotTarifas} initialCliente={prefillCliente} onPrefillConsumed={() => setPrefillCliente(null)} />}
           {(route === 'cotizador' || cotVisto) && <div style={{ display: route === 'cotizador' ? 'block' : 'none' }}><Cotizador prendas={prendas} payConfig={payConfig} tarifas={cotTarifas} setTarifas={setCotTarifas} showToast={showToast} /></div>}
-          {route === 'embudo'     && <Embudo prospects={prospects} setProspects={setProspects} clients={clients} orders={orders} onConvert={handleConvertProspect} />}
-          {route === 'ventas'     && <Ventas orders={orders} onOrderUpdate={handleOrderUpdate} onOrderDelete={handleDeleteOrder} payConfig={payConfig} designs={designs} prendas={prendas} />}
+          {route === 'embudo'     && <Embudo prospects={prospects} setProspects={setProspects} clients={clients} orders={ped.cuenta} onConvert={handleConvertProspect} />}
+          {route === 'ventas'     && <Ventas key={enHistorial ? 'antes' : 'cuenta'} historial={enHistorial} orders={enHistorial ? ped.antes : ped.cuenta} onOrderUpdate={handleOrderUpdate} onOrderDelete={handleDeleteOrder} payConfig={payConfig} designs={designs} prendas={prendas} />}
           {route === 'clientes'   && <Clientes clients={clients} setClients={setClients} orders={orders} payConfig={payConfig} />}
           {route === 'inventario' && <Inventario
               prendas={prendas}   setPrendas={(v)   => { setPrendas(v);   markInvDirty(); }}
@@ -8453,9 +8525,9 @@ function App({ onLogout }) {
               stockThreshold={stockThreshold}
               invDirty={invDirty} commitInv={commitInv} cancelInv={cancelInv} invSaving={invSaving}
             />}
-          {route === 'metricas'   && <Metricas orders={orders} designs={designs} payConfig={payConfig} adSpend={adSpend} fixedExpenses={fixedExpenses} />}
-          {route === 'gastos'     && <Gastos adSpend={adSpend} setAdSpend={setAdSpend} fixedExpenses={fixedExpenses} setFixedExpenses={setFixedExpenses} orders={orders} />}
-          {route === 'config'     && <Configuracion payConfig={payConfig} setPayConfig={setPayConfig} stockThreshold={stockThreshold} setStockThreshold={setStockThreshold} />}
+          {route === 'metricas'   && <Metricas desde={cuentaDesde} historial={enHistorial} orders={enHistorial ? ped.antes : ped.cuenta} designs={designs} payConfig={payConfig} adSpend={enHistorial ? pau.antes : pau.cuenta} fixedExpenses={fixedExpenses} />}
+          {route === 'gastos'     && <Gastos desde={cuentaDesde} historial={enHistorial} adSpend={enHistorial ? pau.antes : pau.cuenta} setAdSpend={setAdSpend} fixedExpenses={fixedExpenses} setFixedExpenses={setFixedExpenses} orders={enHistorial ? ped.antes : ped.cuenta} />}
+          {route === 'config'     && <Configuracion payConfig={payConfig} setPayConfig={setPayConfig} stockThreshold={stockThreshold} setStockThreshold={setStockThreshold} cuentaDesde={cuentaDesde} setCuentaDesde={setCuentaDesde} />}
         </div>
       </div>
 

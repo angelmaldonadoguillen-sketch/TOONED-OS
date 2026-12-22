@@ -1,4 +1,4 @@
-﻿<!doctype html><!-- TOONED OS v2.18 -->
+﻿<!doctype html><!-- TOONED OS v2.20 -->
 <html lang="es">
 <head>
 <meta charset="utf-8" />
@@ -353,6 +353,14 @@ input, select, textarea { font-family: inherit; color: inherit; cursor: text; us
 .segmented button:last-child { border-right: 0; }
 .segmented button:hover { color: var(--text); background: #181818; }
 .segmented button.on { background: var(--text); color: var(--bg); font-weight: 500; }
+/* Opciones sueltas que bajan de línea (origen del cliente, tamaño del DTF) */
+.opciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.opciones button {
+  padding: 8px 14px; border: 1px solid var(--line-2); border-radius: var(--r-pill);
+  font-size: var(--fs-s); color: var(--muted); background: var(--surface);
+}
+.opciones button:hover { color: var(--text); border-color: var(--text); }
+.opciones button.on { background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 500; }
 .tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-m); }
 .tbl thead th {
   text-align: left;
@@ -2264,7 +2272,7 @@ function uiAlert(opts = {}) {
 }
 
 // ─── Gastos: helpers compartidos (módulo Gastos + Métricas) ───
-const GASTO_PLATAFORMAS = ['Instagram', 'Facebook', 'TikTok', 'Google', 'Otro'];
+const GASTO_PLATAFORMAS = ['Instagram', 'Facebook', 'Facebook e Instagram', 'TikTok', 'Google', 'Otro'];
 const GASTO_CATEGORIAS  = ['Suscripción', 'Insumo', 'Servicio', 'Local', 'Otro'];
 // Suma mensual de los gastos fijos activos
 function fixedMonthlyTotal(list) {
@@ -2359,7 +2367,12 @@ const PRENDA_TIPOS = {
   gorra:    'Gorra',
 };
 
-const CHANNELS = ['WhatsApp', 'Instagram', 'TikTok', 'Tienda Online'];
+// De dónde llegó el cliente. Los cuatro nombres de antes (WhatsApp, Instagram,
+// TikTok, Tienda Online) siguen iguales para que los pedidos viejos cuadren.
+const CHANNELS = ['Anuncio a WhatsApp', 'Anuncio a la web', 'WhatsApp', 'Instagram', 'Facebook', 'TikTok', 'Tienda Online', 'Recomendado', 'En persona', 'No se sabe'];
+const CANAL_PREGUNTA = {
+  'Anuncio a WhatsApp': '¿Cuál anuncio?', 'Anuncio a la web': '¿Cuál anuncio?', 'Recomendado': '¿Quién lo recomendó?',
+};
 
 const PAY_METHODS = [
   { id: 'boxful',     label: 'Boxful',          sub: 'Pago contra entrega' },
@@ -2406,6 +2419,138 @@ const DTF_STOCK = [
   { design: 'BR-09', size: 'A3+', qty: 2 },
   { design: 'NK-10', size: 'A4', qty: 14 },
 ];
+
+// ── Venta sin inventariar diseños (v2.19) ──
+// Medida de cada tamaño en cm (ancho × alto). A4+ no es una medida estándar:
+// se escribe la primera vez y después sale sola de la última venta.
+const DTF_MEDIDAS = { 'A5': [14.8, 21], 'A4': [21, 29.7], 'A3': [29.7, 42], 'A3+': [32.9, 48.3], 'A2': [42, 59.4] };
+const DTF_OTRA = 'Otra';
+
+// Diseños de toonedhn.com (nombre, categoría, foto), para venderlos sin
+// ingresarlos antes. Copia del 21 dic 2026; lo que no esté se escribe en el buscador.
+const WEB_FOTOS = 'https://cdn.shopify.com/s/files/1/0720/3995/6525/files/';
+const WEB_DISENOS = [
+  ["GACHIAKUTA - TEAM AKUTA", "ANIME", "GACHIAKUTA-BLANCO-BACK.png"],
+  ["CHM - REZE ARC", "ANIME", "CHAIN-SAW-MAN-BLANCO-BACK-7a610f951c.webp"],
+  ["MAHORAGA", "ANIME", "moharaga-blanco-azul-back.png"],
+  ["SOLO LEVELING - NO QUESTIONS", "ANIME", "solo-leveling-no-questions-negro-azul-back.png"],
+  ["HEAVENLY RESTRICTION", "ANIME", "heavenly-restriction-negro-magenta-back.png"],
+  ["UPPER RANK MOONS", "ANIME", "upper-rank-moons-negro-rojo-back.png"],
+  ["YOUNG GOJO SDC", "ANIME", "young-gojo-sdc-negro-rojo-back.png"],
+  ["HIDDEN INVENTORY", "ANIME", "hidden-inventory-negro-azul-back.png"],
+  ["CAPSULE TECHNOLOGY", "ANIME", "capsule-technology-negro-azul-back_6e88c70f-b804-4690-9101-0991437efa70.png"],
+  ["GOHAN SSJ2", "ANIME", "gohan-ssj2-blanco-rojo-back.png"],
+  ["GOKU VS FRIEZA", "ANIME", "goku-vs-frieza-blanco-back.png"],
+  ["GOKU VS VEGETA", "ANIME", "goku-vs-vegeta-negro-rojo-back.png"],
+  ["HASHIRA THE ELITE", "ANIME", "hashira-the-elite-negro-turquesa-back.png"],
+  ["DEMON SLAYERS", "ANIME", "demon-slayers-negro-naranja-back.png"],
+  ["ONE PIECE THE LAST WAR", "ANIME", "one-piece-the-last-war-blanco-back.png"],
+  ["MISATO Y PEN PEN", "ANIME", "misato-pen-pen-blanco-back.png"],
+  ["SEIYA", "ANIME", "seiya-blanco-back.png"],
+  ["TOJI FUSHIGURO", "ANIME", "toji-fushiguro-blanco-rojo-back.png"],
+  ["HASHIRAS", "ANIME", "hashiras-negro-naranja-back.png"],
+  ["FRIEREN", "ANIME", "frieren-blanco-naranja-back.png"],
+  ["SAIYAN PRIDE", "ANIME", "saiyan-pride-negro-back.jpg"],
+  ["YAMI YUGI", "ANIME", "yami-yugi-blanco-azul-back.png"],
+  ["JK THE CULLING GAME", "ANIME", "jk-the-culling-game-blanco-purpura-back.png"],
+  ["TOYOTA COROLLA AE86", "JDM", "AE86-ORIGINAL-SOBRE-BLANCO-BACK-fe6daa9faf.webp"],
+  ["PORSCHE 911 SC/RS", "AUTOS", "PORCHE-911-BLANCO-BACK_595094af-fca7-4dae-b176-803ff401515a-7802f27e6a.webp"],
+  ["FORD GT40", "AUTOS", "GT40-TRASERO-BLANCO-baa00614bc.webp"],
+  ["LANCER EVO 1999", "JDM", "LANCER-EVO-COLOR-NEGRO-3bbfac84ea.webp"],
+  ["PORSCHE GT3 RS", "AUTOS", "PORCHE-GT3-911-BACK-BLANCO-2-932931acdc.webp"],
+  ["FERRARI 330 P4", "AUTOS", "FERRARI-BACK-NEGRO-036fd50232.webp"],
+  ["MUSTANG SHELBY", "AUTOS", "MUSTANG-SHELBY-SOBRE-BLANCO-BACK-d2d7e881da.webp"],
+  ["VOLKSWAGEN GOLF GTI MK7", "AUTOS", "GTI-MK7-SOBRE-BLANCO-BACK-23b3793f8a.webp"],
+  ["AE86 TRUENO RED", "JDM", "AE86-ROJO-SOBRE-BLANCO-BACK-0a5c3946d4.webp"],
+  ["TOMMY SHELBY", "POP", "SERIE-PICKYBLINDER-01-BACK_37a729da-ea86-4c8b-838c-2f4f347277f1-3824baa5c2.webp"],
+  ["SUBARU IMPREZA S9 WRC 03", "JDM", "SUBARU-BLANCO-BACK-09b30fee76.webp"],
+  ["UNIVERSE 7", "ANIME", "UNIVERSO-7-COLOR-NEGRO-BACK-ff5634ee4e.webp"],
+  ["HUNTER X HUNTER", "ANIME", "HXH-1-COLOR-BLANCO-BACK-4855d601af.webp"],
+  ["SATORU GOJO", "ANIME", "GOJO-COLOR-NEGRO-BACK-62509034a4.webp"],
+  ["KAMOGAWA GYM", "ANIME", "HAJIME-NO-IPPO-BACK-64ffe4020f.webp"],
+  ["NISSAN SKYLINE GT-R", "JDM", "SKALINE-GTR-BACK-8ecf24b8a2.webp"],
+  ["TOYOTA SUPRA", "JDM", "SUPRA-BACK-91f3f9e6a5.webp"],
+  ["ONE PIECE NAKAMA", "ANIME", "BACK-ONE-PIECE-4aed977e49.webp"],
+  ["HONDA CIVIC", "JDM", "BACK-CIVIC-2-13b3104743.webp"],
+  ["PORTGAS D. ACE", "ANIME", "BACK-ACE-BLACK-be00d2bfda.webp"],
+  ["SUBARU IMPREZA 1998", "JDM", "IMPREZA-BACK-e230fe7a56.webp"],
+  ["PORSCHE 911 SC", "AUTOS", "BACK-BLANCO-PORCHE-911-VERDE_4e1e42b8-c4ba-499c-baee-ad0632f7b059-9b21226f18.webp"],
+  ["TOYOTA HILUX 4X4", "AUTOS", "BACK-TOYOTA-4X4_184bd416-9991-48d2-acbf-0b8e6927c5f0-eecb3a1595.webp"],
+  ["FORD MUSTANG MACH 1 1969", "AUTOS", "BACK-MUSTANG-69.jpg"],
+  ["TOYOTA 4RUNNER SR5", "AUTOS", "RUNNER-BACK.png"],
+  ["SPIDER-MAN BRAND NEW DAY", "POP", "SPIDERMAN-FRONT-NEW.png"],
+  ["WEST COAST CHOPPERS", "POP", "mkp-cr-01.jpg"],
+  ["BERSERK", "ANIME", "BERSERK-BACK.jpg"],
+  ["HISOKA MOROW", "ANIME", "HISOKA-MORADO.png"],
+  ["NISSAN 180SX", "JDM", "NISSAN-180SX-BACK.jpg"],
+  ["TOYOTA SUPRA MK4", "JDM", "SUPRA-MK4-BACK.png"],
+  ["NISSAN GT-R R35", "JDM", "NISSAN-GTR-R35-BACK.png"],
+  ["SUKUNA", "ANIME", "SUKUNA-BACK.png"],
+  ["RORONOA ZORO", "ANIME", "ZORO-BACK.png"],
+  ["DOCTOR DOOM EL TRONO", "POP", "DOCTOR-DOOM-TRONO-FRONT.png"],
+  ["DOCTOR DOOM DOOMSDAY", "POP", "DOOMSDAY-FRONT.png"],
+  ["ICHIGO KUROSAKI BANKAI", "ANIME", "ICHIGO-BANKAI-BACK.png"],
+  ["YAMI SUKEHIRO", "ANIME", "YAMI-SUKEHIRO-BACK.png"],
+  ["GOHAN MY TURN", "ANIME", "GOHAN-MY-TURN-BACK.png"],
+  ["HAN RÁPIDO Y FURIOSO", "JDM", "HAN-RX7-BACK.png"]
+].map(([name, tag, foto]) => ({ id: name, name, tag, thumb: `${WEB_FOTOS}${foto}?width=300`, fuera: true }));
+
+const normNombre = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+
+// Diseño de una pieza: el del sistema o, si se vendió sin ingresarlo (dn), el de la página.
+function disenoDePieza(i, designs) {
+  if (!i || i.d === '__none__') return undefined;
+  const propio = (designs || []).find(x => x.id === i.d);
+  if (propio || !i.dn) return propio;
+  return WEB_DISENOS.find(x => x.id === i.d) || { id: i.d, name: i.dn, tag: '', thumb: null, fuera: true };
+}
+
+// Medida con la que arranca un tamaño: la última vendida de ese diseño, la
+// estándar, o la última que se usó para ese tamaño. orders viene del más nuevo al más viejo.
+function medidaInicial(designId, size, orders) {
+  const piezas = (orders || []).flatMap(o => o.items || []).filter(i => i.med && i.med.t === size);
+  const suya = piezas.find(i => i.d === designId);
+  if (suya) return { w: suya.med.w, h: suya.med.h };
+  if (DTF_MEDIDAS[size]) return { w: DTF_MEDIDAS[size][0], h: DTF_MEDIDAS[size][1] };
+  if (size !== DTF_OTRA && piezas[0]) return { w: piezas[0].med.w, h: piezas[0].med.h };
+  return { w: '', h: '' };
+}
+// Tamaño con el que arranca un diseño: A3, o el último con que se vendió ese diseño.
+function tamanoInicial(designId, orders, sizes) {
+  const ult = (orders || []).flatMap(o => o.items || []).find(i => i.d === designId && i.med);
+  if (ult && (ult.med.t === DTF_OTRA || sizes.includes(ult.med.t))) return ult.med.t;
+  return sizes.includes('A3') ? 'A3' : sizes[0];
+}
+
+// Lista para escoger: los diseños del sistema y los de la página que no estén ya ingresados
+function catalogoDeVenta(designs) {
+  const ya = new Set((designs || []).map(d => normNombre(d.name)));
+  return [...(designs || []), ...WEB_DISENOS.filter(d => !ya.has(normNombre(d.name)))];
+}
+// El mismo teléfono con o sin +504, espacios o guiones
+const telClave = (s) => String(s || '').replace(/\D/g, '').slice(-8);
+const mismoTel = (a, b) => telClave(a).length === 8 && telClave(a) === telClave(b);
+
+// Pedido listo para guardar. Lo usan la venta normal y «Varias a la vez».
+function armarPedido({ n, cliente, canalDet = '', nota = '', items, pm, precio, fecha, estado = 'sin-empezar', payStatus, clients = [], orders = [] }) {
+  const conocido = clients.find(c => mismoTel(c.phone, cliente.contacto));
+  return {
+    n, cliente: cliente.nombre.trim(), phone: conocido ? conocido.phone : cliente.contacto.trim(), ciudad: cliente.ciudad,
+    canal: cliente.canal, canalDet: canalDet.trim(), direccion: cliente.direccion || '', nota: nota.trim(),
+    recompra: orders.some(o => mismoTel(o.phone, cliente.contacto) && (o.fecha || '') <= fecha),
+    items: items.map(({ id, ...i }) => i),
+    pay: pm.id, total: precio, estado,
+    payStatus: payStatus || (pm.envio > 0 ? `${pm.id}-pending` : pm.id),
+    comision: pm.comisionPct > 0 ? Math.round(precio * (pm.comisionPct / 100)) : 0, fecha,
+  };
+}
+// Nombres de anuncio ya usados en ventas o en gastos, para escogerlos en vez de reescribirlos
+function nombresDeAnuncio(orders, adSpend) {
+  const vistos = {};
+  [...(adSpend || []).map(e => e.anuncio), ...(orders || []).filter(o => String(o.canal).startsWith('Anuncio')).map(o => o.canalDet)]
+    .forEach(x => { if (x && !vistos[normNombre(x)]) vistos[normNombre(x)] = x; });
+  return Object.values(vistos);
+}
 
 // DTF catalog — placeholder designs with geometric mock thumbnails
 const CATALOG = [
@@ -2527,9 +2672,10 @@ const SAMPLE_ORDERS = [];
 
 // expose
 Object.assign(window, {
-  L, SHIRT_COLORS, CHANNELS, PAY_METHODS, PAY_CONFIG_DEFAULT, CITIES, CATALOG, CatThumb, calcComisionNeta,
+  L, SHIRT_COLORS, CHANNELS, CANAL_PREGUNTA, PAY_METHODS, PAY_CONFIG_DEFAULT, CITIES, CATALOG, CatThumb, calcComisionNeta,
   STATUSES, STATUS_LABELS, PAY_STATUS_LABELS, SAMPLE_ORDERS,
   PRENDAS, PRENDA_TIPOS, DTF_SIZES, DTF_STOCK,
+  catalogoDeVenta, telClave, mismoTel, armarPedido, nombresDeAnuncio, DTF_MEDIDAS, DTF_OTRA, WEB_DISENOS, normNombre, disenoDePieza, medidaInicial, tamanoInicial,
   DESIGN_CATS_DEFAULT: ['JDM','ANIME','STREET','RACING','OTRO'],
   SAMPLE_CLIENTS: [
     { phone: '+504 9991-2234', nombre: 'Andrea Mejía',       ciudad: 'Tegucigalpa',    canal: 'Instagram', notas: '', creado: '2026-03-12' },
@@ -2615,9 +2761,11 @@ Object.assign(window, { Icon, StatusBadge, PayBadge, ColorDot, ToonedLogo });
 </script>
 <script type="text/babel">
 // Nueva Venta — multi-step flow
-function NuevaVenta({ onOrderCreated, onReset, nextOrderNumber, clients = [], payConfig = PAY_CONFIG_DEFAULT, onClientCreated, prendas = PRENDAS, designs = CATALOG, dtfStock = DTF_STOCK, stock = {}, initialCliente = null, onPrefillConsumed }) {
+function NuevaVenta({ onOrderCreated, onReset, nextOrderNumber, clients = [], payConfig = PAY_CONFIG_DEFAULT, onClientCreated, prendas = PRENDAS, designs = CATALOG, stock = {}, initialCliente = null, onPrefillConsumed, orders = [], adSpend = [], dtfSizes = DTF_SIZES, tarifas }) {
   const [step, setStep] = useState(1);
-  const [cliente, setCliente] = useState(initialCliente || { nombre: '', contacto: '', ciudad: '', canal: 'Instagram', direccion: '' });
+  const [cliente, setCliente] = useState(initialCliente || { nombre: '', contacto: '', ciudad: '', canal: '', direccion: '' });
+  const [canalDet, setCanalDet] = useState('');
+  const [fecha, setFecha] = useState(''); // '' = hoy
   // Consume el prefill (viene del Embudo al convertir un prospecto) una sola vez al montar
   useEffect(() => { if (initialCliente && onPrefillConsumed) onPrefillConsumed(); }, []);
 
@@ -2627,6 +2775,7 @@ function NuevaVenta({ onOrderCreated, onReset, nextOrderNumber, clients = [], pa
   const [pendingSize, setPendingSize] = useState(null);
   const [pendingDesign, setPendingDesign] = useState(null);
   const [pendingDtfSize, setPendingDtfSize] = useState(null);
+  const [pendingMed, setPendingMed] = useState({ w: '', h: '' }); // cm del estampado
   const [items, setItems] = useState([]);
 
   const [payment, setPayment] = useState(null);
@@ -2641,40 +2790,48 @@ function NuevaVenta({ onOrderCreated, onReset, nextOrderNumber, clients = [], pa
   ];
 
   const canProceed = {
-    1: cliente.nombre.trim() && cliente.contacto.trim() && cliente.ciudad,
+    1: cliente.nombre.trim() && cliente.contacto.trim() && cliente.ciudad && cliente.canal && (!fecha || fecha <= todayLocal()),
     2: items.length > 0,
     3: payment !== null,
     4: true,
   };
 
+  // Diseños para escoger: los del sistema y los de la página que no estén ya ingresados
+  const catalogo = useMemo(() => catalogoDeVenta(designs), [designs]);
+  const [varias, setVarias] = useState(false);
+  const tarifasDTF = { ...CZ_DEFAULT, ...(tarifas || {}) };
+  const medOk = Number(pendingMed.w) > 0 && Number(pendingMed.h) > 0;
+  const costoDTF = medOk ? czCostoDTF({ w: Number(pendingMed.w), h: Number(pendingMed.h) }, tarifasDTF) : 0;
+
+  const elegirTamano = (designId, size) => {
+    setPendingDtfSize(size);
+    setPendingMed(medidaInicial(designId, size, orders));
+  };
+  const elegirDiseno = (designId) => {
+    setPendingDesign(designId);
+    if (!designId || designId === '__none__') { setPendingDtfSize(null); setPendingMed({ w: '', h: '' }); }
+    else elegirTamano(designId, tamanoInicial(designId, orders, dtfSizes));
+  };
+
   const addItem = () => {
     if (!pendingPrenda || !pendingColor || !pendingSize || !pendingDesign) return;
     const isNone = pendingDesign === '__none__';
-    if (!isNone && !pendingDtfSize) return; // debe elegir tamaño DTF
+    if (!isNone && (!pendingDtfSize || !medOk)) return; // sin medida no hay costo
     const p = prendas.find(x => x.id === pendingPrenda);
     const colorObj = p?.colors.find(c => (c.uid || c.id) === pendingColor || c.id === pendingColor);
     const shirtCost = colorObj?.cost ?? 215;
-    const d = isNone ? null : designs.find(x => x.id === pendingDesign);
-    const dtfCost = isNone ? 0 : getDesignCost(d);
-    setItems(prev => [...prev, { id: crypto.randomUUID().slice(0, 6), p: pendingPrenda, c: pendingColor, s: pendingSize, d: pendingDesign, dtf: isNone ? null : pendingDtfSize, q: 1, shirtCost, dtfCost }]);
-    setPendingDesign(null);
-    setPendingDtfSize(null);
+    const delSistema = designs.some(x => x.id === pendingDesign);
+    setItems(prev => [...prev, {
+      id: crypto.randomUUID().slice(0, 6), p: pendingPrenda, c: pendingColor, s: pendingSize, d: pendingDesign, dtf: null, q: 1, shirtCost,
+      dtfCost: isNone ? 0 : costoDTF,
+      ...(isNone ? {} : { med: { t: pendingDtfSize, w: Number(pendingMed.w), h: Number(pendingMed.h) } }),
+      ...(isNone || delSistema ? {} : { dn: pendingDesign }),
+    }]);
+    elegirDiseno(null);
   };
 
   const removeItem = (id) => setItems(prev => prev.filter(i => i.id !== id));
-  const updateItemQty = (id, delta) => setItems(prev => prev.map(i => {
-    if (i.id !== id) return i;
-    if (delta > 0) {
-      // Stock disponible = stock real − lo que otros ítems del carrito ya reservaron para p/c/s
-      const key = `${i.p}-${i.c}-${i.s}`;
-      const rawStock = stock[key] || 0;
-      const otherReserved = prev.filter(x => x.id !== id && x.p === i.p && x.c === i.c && x.s === i.s)
-                                 .reduce((a, x) => a + (x.q || 0), 0);
-      const available = Math.max(0, rawStock - otherReserved);
-      if (i.q >= available) return i; // ya está en el límite del stock
-    }
-    return { ...i, q: Math.max(1, i.q + delta) };
-  }));
+  const updateItemQty = (id, delta) => setItems(prev => prev.map(i => i.id === id ? { ...i, q: Math.max(1, i.q + delta) } : i));
 
   const totals = useMemo(() => {
     const precio = Number(precioTotal) || 0;
@@ -2687,6 +2844,8 @@ function NuevaVenta({ onOrderCreated, onReset, nextOrderNumber, clients = [], pa
     return { inversion, envio, comisionEst, ganancia, margen, precio };
   }, [items, payment, payConfig, precioTotal]);
 
+  if (varias) return <VariasVentas onVolver={() => setVarias(false)} onOrderCreated={onOrderCreated} nextOrderNumber={nextOrderNumber} clients={clients} orders={orders} payConfig={payConfig} prendas={prendas} designs={catalogo} stock={stock} dtfSizes={dtfSizes} tarifas={tarifasDTF} />;
+
   return (
     <div>
       <div className="page-head">
@@ -2694,7 +2853,8 @@ function NuevaVenta({ onOrderCreated, onReset, nextOrderNumber, clients = [], pa
           <div className="page-title">Nuevo pedido</div>
           <div className="page-desc">Registro de orden en 4 pasos. Los costos se calculan automáticamente a partir de la camiseta + DTF seleccionado.</div>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <button className="btn sm" onClick={() => setVarias(true)}><Icon name="list" size={11} /> Varias a la vez</button>
           <span className="chip">CORRELATIVO <span className="v mono">#{nextOrderNumber}</span></span>
           <span className="chip">PIEZAS <span className="v mono">{items.length.toString().padStart(2, '0')}</span></span>
         </div>
@@ -2709,16 +2869,17 @@ function NuevaVenta({ onOrderCreated, onReset, nextOrderNumber, clients = [], pa
         ))}
       </div>
 
-      {step === 1 && <Step1Cliente cliente={cliente} setCliente={setCliente} clients={clients} onClientCreated={onClientCreated} nota={nota} setNota={setNota} />}
+      {step === 1 && <Step1Cliente cliente={cliente} setCliente={setCliente} clients={clients} onClientCreated={onClientCreated} nota={nota} setNota={setNota} canalDet={canalDet} setCanalDet={setCanalDet} fecha={fecha} setFecha={setFecha} orders={orders} adSpend={adSpend} />}
       {step === 2 && (
         <Step2Piezas
           pendingPrenda={pendingPrenda} setPendingPrenda={(id) => { setPendingPrenda(id); setPendingColor(null); setPendingSize(null); }}
           pendingColor={pendingColor} setPendingColor={setPendingColor}
           pendingSize={pendingSize} setPendingSize={setPendingSize}
-          pendingDesign={pendingDesign} setPendingDesign={(id) => { setPendingDesign(id); setPendingDtfSize(null); }}
-          pendingDtfSize={pendingDtfSize} setPendingDtfSize={setPendingDtfSize}
+          pendingDesign={pendingDesign} setPendingDesign={elegirDiseno}
+          pendingDtfSize={pendingDtfSize} setPendingDtfSize={(sz) => elegirTamano(pendingDesign, sz)}
+          pendingMed={pendingMed} setPendingMed={setPendingMed} medOk={medOk} costoDTF={costoDTF} dtfSizes={dtfSizes}
           addItem={addItem} items={items} removeItem={removeItem} updateItemQty={updateItemQty}
-          prendas={prendas} designs={designs} dtfStock={dtfStock} stock={stock}
+          prendas={prendas} designs={catalogo} stock={stock}
         />
       )}
       {step === 3 && (
@@ -2727,18 +2888,10 @@ function NuevaVenta({ onOrderCreated, onReset, nextOrderNumber, clients = [], pa
       {step === 4 && (
         <Step4Resumen
           orderN={nextOrderNumber} cliente={cliente} items={items} payment={payment}
-          totals={totals} payConfig={payConfig} prendas={prendas} designs={designs}
+          totals={totals} payConfig={payConfig} prendas={prendas} designs={designs} canalDet={canalDet} fecha={fecha || todayLocal()}
           onConfirm={() => {
             const pm = payConfig.find(m => m.id === payment);
-            const payStatus = pm && pm.envio > 0 ? `${payment}-pending` : payment;
-            onOrderCreated({
-              n: nextOrderNumber, cliente: cliente.nombre, phone: cliente.contacto, ciudad: cliente.ciudad, canal: cliente.canal, direccion: cliente.direccion || '',
-              nota: nota.trim() || '',
-              items: items.map(i => ({ p: i.p, c: i.c, s: i.s, d: i.d, dtf: i.dtf, q: i.q, shirtCost: i.shirtCost, dtfCost: i.dtfCost })),
-              pay: payment, total: totals.precio,
-              estado: 'sin-empezar', payStatus,
-              comision: totals.comisionEst, fecha: todayLocal(),
-            });
+            onOrderCreated(armarPedido({ n: nextOrderNumber, cliente, canalDet, nota, items, pm, precio: totals.precio, fecha: fecha || todayLocal(), clients, orders }));
           }}
           onReset={onReset}
         />
@@ -2758,7 +2911,171 @@ function NuevaVenta({ onOrderCreated, onReset, nextOrderNumber, clients = [], pa
   );
 }
 
-function Step1Cliente({ cliente, setCliente, clients = [], onClientCreated, nota, setNota }) {
+// Registrar varias ventas pegando una por línea. Todo se revisa en la tabla antes de guardar.
+const VARIAS_COLUMNAS = ['fecha', 'teléfono', 'nombre', 'departamento', 'de dónde llegó', 'anuncio o detalle', 'piezas', 'pago', 'total', 'estado', 'nota'];
+const VARIAS_EJEMPLO = '2026-12-05 | 9999-0000 | Nombre Apellido | Comayagua | Anuncio a WhatsApp | Anuncio Gojo | SATORU GOJO, negro, L; MAHORAGA, blanco, M, A4, x2 | Boxful | 1587 | Recibido |';
+
+function leerVenta(linea, ctx) {
+  const { prendas, designs, stock, dtfSizes, tarifas, payConfig, orders } = ctx;
+  const c = linea.split(linea.includes('|') ? '|' : '\t').map(x => x.trim());
+  const [fechaT = '', tel = '', nombre = '', depto = '', origen = '', detalle = '', piezasT = '', pagoT = '', totalT = '', estadoT = '', nota = ''] = c;
+  const errores = [], avisos = [];
+  const igual = (a, b) => normNombre(a) === normNombre(b);
+
+  let fecha = fechaT;
+  const dmy = fechaT.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+  if (dmy) fecha = `${dmy[3]}-${pad2(dmy[2])}-${pad2(dmy[1])}`;
+  const fd = /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? parseFecha(fecha) : null;
+  if (!fd || `${fd.getFullYear()}-${pad2(fd.getMonth() + 1)}-${pad2(fd.getDate())}` !== fecha) errores.push('fecha');
+  else if (fecha > todayLocal()) errores.push('fecha que todavía no llega');
+  if (telClave(tel).length < 8) errores.push('teléfono');
+  if (!nombre) errores.push('nombre');
+  const ciudad = CITIES.find(x => igual(x, depto));
+  if (!ciudad) errores.push('departamento');
+  const canal = origen ? CHANNELS.find(x => igual(x, origen)) : 'No se sabe';
+  if (!canal) errores.push(`de dónde llegó («${origen}»)`);
+
+  const items = [];
+  piezasT.split(';').map(x => x.trim()).filter(Boolean).forEach(txt => {
+    const [dis, ...resto] = txt.split(',').map(x => x.trim());
+    const prenda = prendas.find(p => resto.some(x => igual(x, p.name) || igual(x, p.id))) || prendas.find(p => /oversize/i.test(p.name)) || prendas[0];
+    if (!prenda) { errores.push('no hay prendas en el inventario'); return; }
+    let color, talla, tam, med, q = 1;
+    resto.filter(Boolean).forEach(x => {
+      const cant = x.match(/^x\s*(\d+)$/i), cm = x.match(/^(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)(?:\s*cm)?$/i);
+      // Un mismo color puede venir de varios proveedores: primero el que tenga existencias en la talla
+      const cols = prenda.colors.filter(k => igual(k.name, x) || igual(k.id, x) || igual(`${k.name} ${k.proveedor || ''}`, x));
+      const talla1 = prenda.sizes.find(s => s.toUpperCase() === x.toUpperCase());
+      const tam1 = dtfSizes.find(s => s.toUpperCase() === x.toUpperCase());
+      if (cant) q = Math.max(1, Number(cant[1]));
+      else if (cm) { tam = DTF_OTRA; med = { w: Number(cm[1]), h: Number(cm[2]) }; }
+      else if (cols.length) color = cols;
+      else if (talla1) talla = talla1;
+      else if (tam1) tam = tam1;
+      else if (!igual(x, prenda.name) && !igual(x, prenda.id)) errores.push(`no entiendo «${x}» en ${dis}`);
+    });
+    if (!color) errores.push(`color de ${dis}`);
+    if (!talla) errores.push(`talla de ${dis}`);
+    if (!color || !talla) return;
+    const uid = k => k.uid || k.id;
+    const col = color.find(k => (stock[`${prenda.id}-${uid(k)}-${talla}`] || 0) > 0) || color[0];
+    const base = { p: prenda.id, c: uid(col), s: talla, q, shirtCost: col.cost ?? 215, colorTxt: `${col.name}${col.proveedor ? ` ${col.proveedor}` : ''}` };
+    if (igual(dis, 'sin diseño')) { items.push({ ...base, d: '__none__', dtf: null, dtfCost: 0 }); return; }
+    const d = designs.find(x => igual(x.name, dis) || igual(x.id, dis));
+    const id = d ? d.id : dis.toUpperCase();
+    if (!d) avisos.push(`«${id}» no está en la lista: se guarda con ese nombre`);
+    const t = tam || tamanoInicial(id, orders, dtfSizes);
+    const m = med || medidaInicial(id, t, orders);
+    if (!(Number(m.w) > 0 && Number(m.h) > 0)) { errores.push(`medida de ${dis}`); return; }
+    items.push({ ...base, d: id, dtf: null, dtfCost: czCostoDTF({ w: Number(m.w), h: Number(m.h) }, tarifas), med: { t, w: Number(m.w), h: Number(m.h) }, ...(d && !d.fuera ? {} : { dn: d ? d.name : id }) });
+  });
+  if (!piezasT) errores.push('piezas');
+
+  // «Boxful pagado» o «BAC pendiente» dicen también si ya se cobró
+  const pagoN = normNombre(pagoT), cobrado = /\b(PAGADO|COBRADO)\b/.test(pagoN), pendiente = /\bPENDIENTE\b/.test(pagoN);
+  const metodo = pagoN.replace(/\b(PAGADO|COBRADO|PENDIENTE|TRANSF|TRANSFERENCIA)\b/g, '').trim();
+  const pm = metodo && payConfig.find(m => normNombre(m.id) === metodo || normNombre(m.label).replace(/^TRANSF /, '') === metodo);
+  if (!pm) errores.push('pago');
+  const precio = Number(totalT.replace(/^L\.?\s*/i, '').replace(/,/g, ''));
+  if (!(precio > 0)) errores.push('total');
+  const estado = estadoT ? STATUSES.find(s => igual(s, estadoT) || igual(STATUS_LABELS[s], estadoT)) : 'sin-empezar';
+  if (!estado) errores.push(`estado («${estadoT}»)`);
+  const payStatus = !pm ? null : pendiente ? `${pm.id}-pending` : cobrado ? (pm.id === 'boxful' ? 'boxful-paid' : pm.id) : null;
+  return { cliente: { nombre, contacto: tel, ciudad, canal, direccion: '' }, canalDet: detalle, nota, items, pm, precio, fecha, estado, payStatus, errores, avisos };
+}
+
+function VariasVentas({ onVolver, onOrderCreated, nextOrderNumber, clients, orders, payConfig, prendas, designs, stock, dtfSizes, tarifas }) {
+  const [texto, setTexto] = useState('');
+  const [guardadas, setGuardadas] = useState(null); // [primer número, último]
+  const ventas = useMemo(() => {
+    const vistas = new Set(orders.map(o => `${telClave(o.phone)}|${o.fecha}|${o.total}`));
+    return texto.split(/\r?\n/).filter(l => l.trim() && !/^\s*fecha\s*[|\t]/i.test(l)).map(l => {
+      const v = leerVenta(l, { prendas, designs, stock, dtfSizes, tarifas, payConfig, orders });
+      const k = `${telClave(v.cliente.contacto)}|${v.fecha}|${v.precio}`;
+      const repetida = !v.errores.length && vistas.has(k);
+      vistas.add(k);
+      return { ...v, repetida };
+    });
+  }, [texto, orders, designs, prendas, payConfig]);
+  const buenas = ventas.filter(v => !v.errores.length && !v.repetida);
+
+  const guardar = () => {
+    // Por fecha, para que el número de pedido siga el orden de las ventas
+    const orden = [...buenas].sort((a, b) => a.fecha.localeCompare(b.fecha));
+    const hechas = [];
+    orden.forEach((v, idx) => {
+      const pedido = armarPedido({ ...v, items: v.items.map(({ colorTxt, ...i }) => i), n: nextOrderNumber + idx, clients: [...hechas, ...clients], orders: [...hechas, ...orders] });
+      hechas.push(pedido);
+      onOrderCreated(pedido);
+    });
+    setGuardadas([nextOrderNumber, nextOrderNumber + orden.length - 1]);
+    setTexto('');
+  };
+
+  return (
+    <div>
+      <div className="page-head">
+        <div>
+          <div className="page-title">Varias a la vez</div>
+          <div className="page-desc">Pegá una venta por línea, desde una hoja de cálculo o separada con «|». Abajo ves cómo queda cada una antes de guardar.</div>
+        </div>
+        <button className="btn sm ghost" onClick={onVolver}><Icon name="arrow-l" size={11} /> Una sola venta</button>
+      </div>
+      {guardadas && (
+        <div style={{ padding: '10px 14px', border: '1px solid var(--ok)', borderRadius: 12, color: 'var(--ok)', marginBottom: 16 }}>
+          ✓ Guardadas: {guardadas[1] - guardadas[0] + 1} (pedidos #{guardadas[0]} a #{guardadas[1]})
+        </div>
+      )}
+      <div className="panel crop">
+        <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)', userSelect: 'text' }}>
+            <div>{VARIAS_COLUMNAS.join(' | ')}</div>
+            <div style={{ marginTop: 4, overflowWrap: 'anywhere' }}>Ejemplo: {VARIAS_EJEMPLO}</div>
+          </div>
+          <textarea id="varias-texto" aria-label="Ventas, una por línea" className="textarea mono" rows="8" value={texto} onChange={e => { setTexto(e.target.value); setGuardadas(null); }} />
+        </div>
+      </div>
+      {ventas.length > 0 && (
+        <div className="panel crop" style={{ marginTop: 16 }}>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="tbl">
+              <thead><tr><th>Fecha</th><th>Cliente</th><th>Llegó por</th><th>Piezas</th><th>Pago</th><th style={{ textAlign: 'right' }}>Total</th><th>Revisión</th></tr></thead>
+              <tbody>
+                {ventas.map((v, k) => (
+                  <tr key={k} style={{ opacity: v.repetida ? 0.5 : 1 }}>
+                    <td className="mono">{v.fecha}</td>
+                    <td>{v.cliente.nombre}<div style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)' }}>{v.cliente.contacto}{orders.some(o => mismoTel(o.phone, v.cliente.contacto)) ? ' · Recompra' : ''}</div></td>
+                    <td>{v.cliente.canal || '—'}{v.canalDet && <div style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)' }}>{v.canalDet}</div>}</td>
+                    <td>{v.items.map((i, j) => {
+                      const d = i.d === '__none__' ? null : designs.find(x => x.id === i.d);
+                      return <div key={j} style={{ fontSize: 'var(--fs-s)' }}>{i.d === '__none__' ? 'Sin diseño' : d ? d.name : i.d} · {i.colorTxt} · {i.s}{i.med ? ` · ${i.med.t} L ${i.dtfCost}` : ''} ×{i.q}</div>;
+                    })}</td>
+                    <td>{v.pm ? v.pm.label : '—'}<div style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)' }}>{STATUS_LABELS[v.estado] || ''}</div></td>
+                    <td className="num">{v.precio > 0 ? L(v.precio) : '—'}</td>
+                    <td style={{ fontSize: 'var(--fs-s)', color: v.errores.length ? 'var(--danger)' : 'var(--muted)' }}>
+                      {v.errores.length ? `Falta o no se entiende: ${v.errores.join(', ')}` : v.repetida ? 'Ya está anotada: no se guarda otra vez' : ['Lista', ...v.avisos].join('. ')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="panel-footer" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ color: 'var(--muted)', fontSize: 'var(--fs-s)' }}>{buenas.length} de {ventas.length} listas · {L(buenas.reduce((a, v) => a + v.precio, 0))}</span>
+            <button className="btn primary" style={{ marginLeft: 'auto' }} disabled={!buenas.length} onClick={guardar}><Icon name="check" size={13} /> Guardar {buenas.length} {buenas.length === 1 ? 'venta' : 'ventas'}</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Step1Cliente({ cliente, setCliente, clients = [], onClientCreated, nota, setNota, canalDet, setCanalDet, fecha, setFecha, orders = [], adSpend = [] }) {
+  // Detalles ya usados con este origen (nombres de anuncios, quién recomendó) para no reescribirlos
+  const detallesPrevios = (cliente.canal.startsWith('Anuncio') ? nombresDeAnuncio(orders, adSpend)
+    : [...new Set(orders.filter(o => o.canal === cliente.canal && o.canalDet).map(o => o.canalDet))]).slice(0, 30);
+  const comprasPrevias = orders.filter(o => mismoTel(o.phone, cliente.contacto)).length;
+  const fechaFutura = fecha && fecha > todayLocal();
   const [showMatches, setShowMatches] = useState(false);
   const [savedMsg, setSavedMsg] = useState(false);
 
@@ -2768,7 +3085,7 @@ function Step1Cliente({ cliente, setCliente, clients = [], onClientCreated, nota
     ? clients.filter(c => norm(c.phone).includes(norm(cliente.contacto))).slice(0, 5)
     : [];
 
-  const exact = clients.find(c => norm(c.phone) === norm(cliente.contacto));
+  const exact = clients.find(c => norm(c.phone) === norm(cliente.contacto) || mismoTel(c.phone, cliente.contacto));
 
   const applyClient = (c) => {
     setCliente(prev => ({
@@ -2794,7 +3111,7 @@ function Step1Cliente({ cliente, setCliente, clients = [], onClientCreated, nota
         <div className="field" style={{ position: 'relative' }}>
           <label>
             Teléfono <span className="req">*</span>
-            {exact && <span style={{ marginLeft: 8, fontSize: 'var(--fs-s)', color: 'var(--accent)', letterSpacing: '0.1em' }}>● CLIENTE EXISTENTE · RECOMPRA</span>}
+            {exact && <span style={{ marginLeft: 8, fontSize: 'var(--fs-s)', color: 'var(--accent)', letterSpacing: '0.1em' }}>● CLIENTE EXISTENTE{comprasPrevias > 0 ? ` · RECOMPRA (${comprasPrevias} ${comprasPrevias === 1 ? 'pedido' : 'pedidos'} antes)` : ''}</span>}
           </label>
           <input
             className="input mono"
@@ -2842,14 +3159,26 @@ function Step1Cliente({ cliente, setCliente, clients = [], onClientCreated, nota
           </select>
         </div>
         <div className="field">
-          <label>Canal de venta</label>
-          <div className="segmented">
+          <label>Fecha de la venta</label>
+          <input className="input mono" type="date" max={todayLocal()} value={fecha || todayLocal()} onChange={e => setFecha(e.target.value === todayLocal() ? '' : e.target.value)} />
+          {fechaFutura && <span style={{ fontSize: 'var(--fs-s)', color: 'var(--danger)' }}>Esa fecha todavía no llega.</span>}
+        </div>
+        <div className="field" style={{ gridColumn: '1 / -1' }}>
+          <label>¿De dónde llegó? <span className="req">*</span></label>
+          <div className="opciones">
             {CHANNELS.map(ch => (
-              <button key={ch} className={cliente.canal === ch ? 'on' : ''} onClick={() => setCliente(c => ({ ...c, canal: ch }))}>
+              <button key={ch} className={cliente.canal === ch ? 'on' : ''} onClick={() => { if (cliente.canal !== ch) setCanalDet(''); setCliente(c => ({ ...c, canal: ch })); }}>
                 {ch}
               </button>
             ))}
           </div>
+          {cliente.canal && cliente.canal !== 'No se sabe' && (
+            <>
+              <input className="input" list="canal-detalles" style={{ marginTop: 8 }} placeholder={`${CANAL_PREGUNTA[cliente.canal] || 'Algún detalle'} (opcional)`}
+                value={canalDet} onChange={e => setCanalDet(e.target.value)} />
+              <datalist id="canal-detalles">{detallesPrevios.map(x => <option key={x} value={x} />)}</datalist>
+            </>
+          )}
         </div>
         <div className="field" style={{ gridColumn: '1 / -1' }}>
           <label>Dirección / punto de referencia</label>
@@ -2870,7 +3199,7 @@ function Step1Cliente({ cliente, setCliente, clients = [], onClientCreated, nota
             </span>
             {!savedMsg && (
               <button className="btn sm" style={{ borderColor: 'var(--ok)', color: 'var(--ok)' }} onClick={() => {
-                onClientCreated({ phone: cliente.contacto, nombre: cliente.nombre, ciudad: cliente.ciudad, canal: cliente.canal, direccion: cliente.direccion || '', notas: '', creado: todayLocal() });
+                onClientCreated({ phone: cliente.contacto, nombre: cliente.nombre, ciudad: cliente.ciudad, canal: cliente.canal, direccion: cliente.direccion || '', notas: '', creado: fecha || todayLocal() });
                 setSavedMsg(true);
                 setTimeout(() => setSavedMsg(false), 3000);
               }}>
@@ -2884,17 +3213,15 @@ function Step1Cliente({ cliente, setCliente, clients = [], onClientCreated, nota
   );
 }
 
-const getDesignCost = (d) => {
-  if (!d) return 0;
-  if (d.cost > 0) return d.cost;
-  if (d.pricing) {
-    const vals = Object.values(d.pricing).map(p => p.costo || 0).filter(v => v > 0);
-    if (vals.length) return Math.min(...vals);
-  }
-  return 0;
-};
+// Foto del diseño; si no hay o no carga, el dibujo de relleno
+function FotoDiseno({ d }) {
+  const [falla, setFalla] = useState(false);
+  return d.thumb && !falla
+    ? <img src={d.thumb} alt={d.name} loading="lazy" onError={() => setFalla(true)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+    : <CatThumb id={d.id} />;
+}
 
-function Step2Piezas({ pendingPrenda, setPendingPrenda, pendingColor, setPendingColor, pendingSize, setPendingSize, pendingDesign, setPendingDesign, pendingDtfSize, setPendingDtfSize, addItem, items, removeItem, updateItemQty, prendas = PRENDAS, designs = CATALOG, dtfStock = DTF_STOCK, stock = {} }) {
+function Step2Piezas({ pendingPrenda, setPendingPrenda, pendingColor, setPendingColor, pendingSize, setPendingSize, pendingDesign, setPendingDesign, pendingDtfSize, setPendingDtfSize, pendingMed, setPendingMed, medOk, costoDTF, dtfSizes = DTF_SIZES, addItem, items, removeItem, updateItemQty, prendas = PRENDAS, designs = CATALOG, stock = {} }) {
   const prendaObj = prendas.find(p => p.id === pendingPrenda);
   const availableColors = prendaObj ? prendaObj.colors : [];
   const availableSizes = prendaObj ? prendaObj.sizes : [];
@@ -2907,7 +3234,7 @@ function Step2Piezas({ pendingPrenda, setPendingPrenda, pendingColor, setPending
     items.filter(i => i.p === prendaId && i.c === colorUid && i.s === size).reduce((a, i) => a + (i.q || 0), 0);
   const stockAt = (prendaId, colorUid, size) => {
     const raw = stock[stockKey(prendaId, colorUid, size)] || 0;
-    return Math.max(0, raw - reservedFor(prendaId, colorUid, size));
+    return raw - reservedFor(prendaId, colorUid, size);
   };
   const totalStockForColor = (prendaId, colorUid) =>
     (prendaObj?.sizes || []).reduce((a, sz) => a + stockAt(prendaId, colorUid, sz), 0);
@@ -2915,14 +3242,16 @@ function Step2Piezas({ pendingPrenda, setPendingPrenda, pendingColor, setPending
   const currentShirtStock = (pendingPrenda && pendingColor && pendingSize)
     ? stockAt(pendingPrenda, pendingColor, pendingSize)
     : null;
-  const shirtAgotado = currentShirtStock === 0;
+  const shirtAgotado = currentShirtStock !== null && currentShirtStock <= 0;
 
-  const filteredDesigns = designSearch.trim()
-    ? designs.filter(d => {
-        const q = designSearch.toLowerCase();
-        return d.name?.toLowerCase().includes(q) || d.id?.toLowerCase().includes(q) || d.tag?.toLowerCase().includes(q);
-      })
+  const buscado = normNombre(designSearch);
+  const filteredDesigns = buscado
+    ? designs.filter(d => [d.name, d.id, d.tag].some(x => normNombre(x).includes(buscado)))
     : designs;
+  // Un diseño que no está en la lista se vende con solo escribir su nombre
+  const nombreLibre = designSearch.trim().toUpperCase();
+  const puedeLibre = buscado && !designs.some(d => normNombre(d.name) === buscado || normNombre(d.id) === buscado);
+  const esLibre = pendingDesign && pendingDesign !== '__none__' && !designs.some(d => d.id === pendingDesign);
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 16 }}>
@@ -2965,17 +3294,17 @@ function Step2Piezas({ pendingPrenda, setPendingPrenda, pendingColor, setPending
               {availableColors.map(c => {
                 const uid = c.uid || c.id;
                 const totStk = totalStockForColor(pendingPrenda, uid);
-                const colorAgotado = totStk === 0;
+                const colorAgotado = totStk <= 0;
                 return (
                   <div key={uid} className={`color-swatch ${pendingColor === uid ? 'on' : ''}`}
                     onClick={() => setPendingColor(uid)}
-                    style={{ position: 'relative', opacity: colorAgotado ? 0.6 : 1 }}>
+                    style={{ position: 'relative' }}>
                     <div className="chip-c" style={{ background: c.hex, borderColor: c.border }} />
                     <div className="name">{c.name.toUpperCase()}</div>
                     <div className="cost" style={{ display: 'flex', justifyContent: 'space-between', gap: 4 }}>
                       <span>{L(c.cost)}</span>
-                      <span style={{ color: colorAgotado ? 'var(--accent)' : totStk <= 3 ? 'var(--warn)' : 'var(--ok)' }}>
-                        {colorAgotado ? '● AGOTADO' : `● ${totStk} stk`}
+                      <span style={{ color: colorAgotado ? 'var(--muted)' : totStk <= 3 ? 'var(--warn)' : 'var(--ok)' }}>
+                        {`● ${totStk} stk`}
                       </span>
                     </div>
                   </div>
@@ -2991,7 +3320,7 @@ function Step2Piezas({ pendingPrenda, setPendingPrenda, pendingColor, setPending
             <div className="size-row">
               {availableSizes.map(s => {
                 const stk = pendingPrenda && pendingColor ? stockAt(pendingPrenda, pendingColor, s) : 0;
-                const sizeAgotado = stk === 0;
+                const sizeAgotado = stk <= 0;
                 const isOn = pendingSize === s;
                 return (
                   <button key={s}
@@ -3000,18 +3329,17 @@ function Step2Piezas({ pendingPrenda, setPendingPrenda, pendingColor, setPending
                     style={{
                       width: s === 'ÚNICA' ? 90 : 60,
                       position: 'relative',
-                      opacity: sizeAgotado ? 0.5 : 1,
                       borderColor: isOn ? 'var(--accent)' : sizeAgotado ? 'var(--line)' : 'var(--line-2)',
                     }}>
                     <div>{s}</div>
                     <div className="mono" style={{
                       fontSize: 'var(--fs-s)',
                       fontWeight: 500,
-                      color: sizeAgotado ? 'var(--accent)' : stk <= 3 ? 'var(--warn)' : 'var(--ok)',
+                      color: sizeAgotado ? 'var(--muted)' : stk <= 3 ? 'var(--warn)' : 'var(--ok)',
                       letterSpacing: '0.04em',
                       marginTop: 2,
                     }}>
-                      {sizeAgotado ? '∅ 0' : `${stk} ud`}
+                      {`${stk} ud`}
                     </div>
                   </button>
                 );
@@ -3048,32 +3376,27 @@ function Step2Piezas({ pendingPrenda, setPendingPrenda, pendingColor, setPending
                 <div className="cat-cost"><span style={{ color: 'var(--dim)' }}>Solo prenda · Sin DTF</span></div>
               </div>
               )}
-              {filteredDesigns.map(d => {
-                const stk = dtfStock.filter(s => s.design === d.id).reduce((a, s) => a + s.qty, 0);
-                const cost = getDesignCost(d);
-                const agotado = stk === 0;
+              {(puedeLibre || esLibre) && (() => {
+                const nombre = puedeLibre ? nombreLibre : pendingDesign;
                 return (
-                  <div key={d.id} className={`catalog-card ${pendingDesign === d.id ? 'on' : ''}`}
-                    onClick={() => setPendingDesign(d.id)}
-                    style={{ opacity: agotado ? 0.6 : 1, position: 'relative' }}>
-                    <div className="thumb" style={{ position: 'relative' }}>
-                      {d.thumb
-                        ? <img src={d.thumb} alt={d.name} style={{ width: '100%', height: '100%', objectFit: 'cover', filter: agotado ? 'grayscale(70%)' : 'none' }} />
-                        : <CatThumb id={d.id} />}
-                      {agotado && (
-                        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.5)' }}>
-                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-s)', fontWeight: 500, letterSpacing: '0.12em', color: 'var(--accent)', border: '1px solid var(--accent)', padding: '2px 6px', background: 'rgba(0,0,0,0.7)' }}>AGOTADO</span>
-                        </div>
-                      )}
+                  <div className={`catalog-card ${pendingDesign === nombre ? 'on' : ''}`} onClick={() => setPendingDesign(nombre)} style={{ borderStyle: 'dashed' }}>
+                    <div className="thumb" style={{ fontSize: 'var(--fs-l)', color: 'var(--muted)' }}>+</div>
+                    <div className="nm"><span>{nombre}</span></div>
+                    <div className="cat-cost">No está en la lista · usar este nombre</div>
+                  </div>
+                );
+              })()}
+              {filteredDesigns.map(d => {
+                return (
+                  <div key={d.id} className={`catalog-card ${pendingDesign === d.id ? 'on' : ''}`} onClick={() => setPendingDesign(d.id)}>
+                    <div className="thumb">
+                      <FotoDiseno d={d} />
                     </div>
                     <div className="nm">
                       <span>{d.name}</span>
                       <span className="sku-tag">{d.tag}</span>
                     </div>
-                    <div className="cat-cost" style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span>{d.id}{cost > 0 ? ` · DTF ${L(cost)}` : ''}</span>
-                      <span style={{ color: stk > 0 ? 'var(--ok)' : 'var(--accent)' }}>{stk > 0 ? `● ${stk} stk` : '● AGOTADO'}</span>
-                    </div>
+                    <div className="cat-cost">{d.fuera ? 'De la página' : d.id}</div>
                   </div>
                 );
               })}
@@ -3081,38 +3404,27 @@ function Step2Piezas({ pendingPrenda, setPendingPrenda, pendingColor, setPending
             </div>{/* fin scroll wrapper */}
           </div>
 
-          {/* Selector de tamaño DTF — solo cuando hay diseño seleccionado (no __none__) */}
+          {/* Tamaño del estampado: el costo sale de los cm, sin depender de DTF impresos */}
           {pendingDesign && pendingDesign !== '__none__' && (() => {
-            const sizesForDesign = dtfStock.filter(s => s.design === pendingDesign);
-            if (sizesForDesign.length === 0) return null;
+            const tamanos = [...dtfSizes, DTF_OTRA];
             return (
               <div>
                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-s)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 8 }}>
-                  E · Tamaño de impresión DTF
+                  E · Tamaño del estampado
                 </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {sizesForDesign.map(s => {
-                    const isOn = pendingDtfSize === s.size;
-                    const agotado = s.qty === 0;
-                    return (
-                      <button key={s.size}
-                        onClick={() => !agotado && setPendingDtfSize(s.size)}
-                        disabled={agotado}
-                        style={{
-                          padding: '6px 14px', border: `1px solid ${isOn ? 'var(--accent)' : agotado ? 'var(--line)' : 'var(--line-2)'}`,
-                          background: isOn ? 'var(--accent)' : 'var(--surface)',
-                          color: isOn ? '#0A0A0A' : agotado ? 'var(--dim)' : 'var(--text)',
-                          fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-s)', fontWeight: 500,
-                          opacity: agotado ? 0.45 : 1,
-                          display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2,
-                        }}>
-                        <span>{s.size}</span>
-                        <span style={{ fontSize: 'var(--fs-s)', fontWeight: 400, color: isOn ? '#0A0A0A' : agotado ? 'var(--accent)' : s.qty <= 3 ? 'var(--warn)' : 'var(--ok)' }}>
-                          {agotado ? '∅ 0' : `${s.qty} ud`}
-                        </span>
-                      </button>
-                    );
-                  })}
+                <div className="opciones">
+                  {tamanos.map(s => (
+                    <button key={s} className={pendingDtfSize === s ? 'on' : ''} onClick={() => setPendingDtfSize(s)}>{s === DTF_OTRA ? 'Otra medida' : s}</button>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
+                  <input className="input mono" type="number" min="0" step="0.1" aria-label="Ancho en cm" placeholder="Ancho" style={{ width: 90 }}
+                    value={pendingMed.w} onChange={e => setPendingMed(m => ({ ...m, w: e.target.value }))} />
+                  <span style={{ color: 'var(--muted)' }}>×</span>
+                  <input className="input mono" type="number" min="0" step="0.1" aria-label="Alto en cm" placeholder="Alto" style={{ width: 90 }}
+                    value={pendingMed.h} onChange={e => setPendingMed(m => ({ ...m, h: e.target.value }))} />
+                  <span style={{ color: 'var(--muted)' }}>cm</span>
+                  <span style={{ marginLeft: 'auto', fontWeight: 500 }}>{medOk ? `DTF ${L(costoDTF)}` : 'Escribí la medida'}</span>
                 </div>
               </div>
             );
@@ -3121,14 +3433,8 @@ function Step2Piezas({ pendingPrenda, setPendingPrenda, pendingColor, setPending
           {/* Stock warning + add button */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignSelf: 'flex-start' }}>
             {pendingPrenda && pendingColor && pendingSize && shirtAgotado && (
-              <div style={{
-                padding: '8px 12px',
-                background: '#1A0A0A',
-                border: '1px solid var(--accent)',
-                fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-s)', letterSpacing: '0.08em',
-                color: 'var(--accent)',
-              }}>
-                ⚠ NO HAY STOCK DE ESTA COMBINACIÓN — agregá inventario antes de vender
+              <div style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)' }}>
+                El inventario marca {currentShirtStock}. Se vende igual y queda en {currentShirtStock - 1} hasta que lo ajustés.
               </div>
             )}
             {pendingPrenda && pendingColor && pendingSize && !shirtAgotado && currentShirtStock !== null && currentShirtStock <= 3 && (
@@ -3144,9 +3450,9 @@ function Step2Piezas({ pendingPrenda, setPendingPrenda, pendingColor, setPending
             )}
             {(() => {
               const needsDtf = pendingDesign && pendingDesign !== '__none__';
-              const missingDtf = needsDtf && !pendingDtfSize;
-              const disabled = !pendingPrenda || !pendingColor || !pendingSize || !pendingDesign || shirtAgotado || missingDtf;
-              const label = shirtAgotado ? 'Sin stock disponible' : missingDtf ? 'Elegí tamaño DTF' : 'Agregar pieza al pedido';
+              const missingDtf = needsDtf && (!pendingDtfSize || !medOk);
+              const disabled = !pendingPrenda || !pendingColor || !pendingSize || !pendingDesign || missingDtf;
+              const label = missingDtf ? 'Falta la medida del estampado' : 'Agregar pieza al pedido';
               return (
                 <button className="btn primary" disabled={disabled} onClick={addItem} style={{ padding: '12px 18px' }}>
                   <Icon name="plus" size={13} /> {label}
@@ -3171,7 +3477,7 @@ function Step2Piezas({ pendingPrenda, setPendingPrenda, pendingColor, setPending
             const p = prendas.find(x => x.id === i.p);
             // Buscar el color desde la prenda real (soporta uid custom) o fallback a SHIRT_COLORS
             const c = p?.colors.find(x => (x.uid || x.id) === i.c) || SHIRT_COLORS.find(x => x.id === i.c);
-            const d = i.d === '__none__' ? { name: 'Sin diseño' } : designs.find(x => x.id === i.d);
+            const d = i.d === '__none__' ? { name: 'Sin diseño' } : disenoDePieza(i, designs);
             const shirtHex = c?.hex || '#1A1A1A';
             return (
               <div key={i.id} className="line-item" style={{ gridTemplateColumns: '62px 1fr auto auto 28px', gap: 8, alignItems: 'center' }}>
@@ -3183,9 +3489,7 @@ function Step2Piezas({ pendingPrenda, setPendingPrenda, pendingColor, setPending
                   <div style={{ width: 40, height: 44, border: '1px solid var(--line)', position: 'relative', overflow: 'hidden', background: '#111', flexShrink: 0 }}>
                     {i.d === '__none__'
                       ? <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-m)', color: 'var(--dim)' }}>∅</div>
-                      : d?.thumb
-                        ? <img src={d.thumb} alt={d?.name} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
-                        : <CatThumb id={i.d} />
+                      : <FotoDiseno d={d || { id: i.d }} />
                     }
                   </div>
                 </div>
@@ -3193,22 +3497,14 @@ function Step2Piezas({ pendingPrenda, setPendingPrenda, pendingColor, setPending
                   <div className="pname">{d?.name || 'Sin diseño'}</div>
                   <div className="pdetails"><ColorDot id={i.c} /> {p?.name.toUpperCase() || 'CAMISETA'} · {i.s}</div>
                   <div className="mono" style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)', marginTop: 2 }}>
-                    PRENDA {L(i.shirtCost)}{i.dtfCost > 0 ? ` + DTF ${L(i.dtfCost)}` : ' · SIN DTF'}
+                    PRENDA {L(i.shirtCost)}{i.med ? ` + DTF ${i.med.t} ${L(i.dtfCost)}` : ' · SIN DTF'}
                   </div>
                 </div>
-                {(() => {
-                  const key = `${i.p}-${i.c}-${i.s}`;
-                  const rawStock = stock[key] || 0;
-                  const otherReserved = items.filter(x => x.id !== i.id && x.p === i.p && x.c === i.c && x.s === i.s).reduce((a, x) => a + (x.q || 0), 0);
-                  const atMax = i.q >= Math.max(0, rawStock - otherReserved);
-                  return (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 0, border: '1px solid var(--line)', height: 28, alignSelf: 'center' }}>
-                      <button onClick={() => updateItemQty(i.id, -1)} style={{ padding: '0 8px', color: 'var(--muted)', fontSize: 'var(--fs-m)', height: '100%', borderRight: '1px solid var(--line)' }}>−</button>
-                      <span className="mono" style={{ fontSize: 'var(--fs-s)', fontWeight: 500, padding: '0 10px' }}>{i.q}</span>
-                      <button onClick={() => updateItemQty(i.id, 1)} disabled={atMax} style={{ padding: '0 8px', color: atMax ? 'var(--dim)' : 'var(--accent)', fontSize: 'var(--fs-m)', height: '100%', borderLeft: '1px solid var(--line)', opacity: atMax ? 0.4 : 1 }} title={atMax ? 'Stock agotado' : ''}>+</button>
-                    </div>
-                  );
-                })()}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 0, border: '1px solid var(--line)', height: 28, alignSelf: 'center' }}>
+                  <button onClick={() => updateItemQty(i.id, -1)} style={{ padding: '0 8px', color: 'var(--muted)', fontSize: 'var(--fs-m)', height: '100%', borderRight: '1px solid var(--line)' }}>−</button>
+                  <span className="mono" style={{ fontSize: 'var(--fs-s)', fontWeight: 500, padding: '0 10px' }}>{i.q}</span>
+                  <button onClick={() => updateItemQty(i.id, 1)} style={{ padding: '0 8px', color: 'var(--accent)', fontSize: 'var(--fs-m)', height: '100%', borderLeft: '1px solid var(--line)' }}>+</button>
+                </div>
                 <div className="mono" style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)', alignSelf: 'center', minWidth: 70, textAlign: 'right' }}>
                   {L((i.shirtCost + i.dtfCost) * i.q)}
                 </div>
@@ -3344,11 +3640,11 @@ function Step3Pago({ payment, setPayment, totals, payConfig = PAY_CONFIG_DEFAULT
   );
 }
 
-function Step4Resumen({ orderN, cliente, items, payment, totals, onConfirm, onReset, payConfig = PAY_CONFIG_DEFAULT, prendas = PRENDAS, designs = CATALOG }) {
+function Step4Resumen({ orderN, cliente, items, payment, totals, onConfirm, onReset, payConfig = PAY_CONFIG_DEFAULT, prendas = PRENDAS, designs = CATALOG, canalDet = '', fecha }) {
   const [confirmed, setConfirmed] = useState(false);
   const pm = payConfig.find(p => p.id === payment);
   const payLabel = pm?.label || '—';
-  const hoy = new Date().toLocaleDateString('es-HN', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
+  const hoy = parseFecha(fecha).toLocaleDateString('es-HN', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
 
   if (confirmed) {
     return (
@@ -3379,8 +3675,8 @@ function Step4Resumen({ orderN, cliente, items, payment, totals, onConfirm, onRe
         <div className="ord-meta">
           <div className="k">CLIENTE</div>
           <div className="v">{cliente.nombre || '—'}</div>
-          <div className="k">CANAL</div>
-          <div className="v">{cliente.canal} · {cliente.ciudad}</div>
+          <div className="k">LLEGÓ POR</div>
+          <div className="v">{cliente.canal}{canalDet.trim() ? ` (${canalDet.trim()})` : ''} · {cliente.ciudad}</div>
         </div>
       </div>
 
@@ -3390,14 +3686,14 @@ function Step4Resumen({ orderN, cliente, items, payment, totals, onConfirm, onRe
           <div style={{ padding: '4px 16px 16px' }}>
             {items.map((i, idx) => {
               const c = SHIRT_COLORS.find(x => x.id === i.c);
-              const d = i.d === '__none__' ? { name: 'Sin diseño', cost: 0 } : designs.find(x => x.id === i.d);
+              const d = i.d === '__none__' ? { name: 'Sin diseño', cost: 0 } : disenoDePieza(i, designs);
               const p = prendas.find(x => x.id === i.p);
               return (
                 <div key={i.id} className="line-item" style={{ marginTop: 8 }}>
                   <div className="idx">{(idx + 1).toString().padStart(2, '0')}</div>
                   <div className="info">
                     <div className="pname">{d?.name || 'Sin diseño'}</div>
-                    <div className="pdetails"><ColorDot id={i.c} /> {p?.name || 'Camiseta'} · {c?.name} · {i.s} · {i.d !== '__none__' ? i.d : '—'}</div>
+                    <div className="pdetails"><ColorDot id={i.c} /> {p?.name || 'Camiseta'} · {c?.name} · {i.s}{i.med ? ` · DTF ${i.med.t} ${i.med.w} × ${i.med.h} cm` : ''}</div>
                   </div>
                   <div className="cost-breakdown">
                     <div>PRENDA {L(i.shirtCost)}{i.dtfCost > 0 ? ` + DTF ${L(i.dtfCost)}` : ' · SIN DTF'}</div>
@@ -3512,7 +3808,7 @@ function Metricas({ orders = [], designs = [], payConfig = PAY_CONFIG_DEFAULT, a
       const totalQ = (o.items || []).reduce((a, i) => a + (i.q || 1), 0) || 1;
       o.items.forEach(i => {
         if (!map[i.d]) {
-          const d = designs.find(x=>x.id===i.d) || CATALOG.find(x=>x.id===i.d);
+          const d = disenoDePieza(i, designs) || CATALOG.find(x=>x.id===i.d);
           map[i.d] = { id: i.d, name: d?.name||i.d, thumb: d?.thumb||null, qty: 0, revenue: 0 };
         }
         map[i.d].qty += i.q;
@@ -3770,11 +4066,11 @@ function Ventas({ orders, onOrderUpdate, onOrderDelete, payConfig = PAY_CONFIG_D
       return o.total - inv - calcComisionNeta(o, payConfig);
     };
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const headers = ['Orden','Fecha','Cliente','Teléfono','Departamento','Canal','Dirección','Piezas','Total','Inversión','Comisión','Ganancia','Estado','Pago','Estado Pago','Nota'];
+    const headers = ['Orden','Fecha','Cliente','Teléfono','Departamento','Canal','Dirección','Piezas','Total','Inversión','Comisión','Ganancia','Estado','Pago','Estado Pago','Nota','Detalle del origen','Recompra'];
     const rows = sortedFiltered.map(o => {
       const inv = (o.items||[]).reduce((a,i) => a + ((i.shirtCost||0)+(i.dtfCost||0))*(i.q||1), 0);
       const piezasStr = (o.items||[]).map(i => { const d = designs.find(x=>x.id===i.d); return `${d?.name||i.d} T${i.s} ×${i.q}`; }).join(' | ');
-      return [o.n, o.fecha, o.cliente, o.phone||'', o.ciudad, o.canal, o.direccion||'', piezasStr, o.total, inv, calcComisionNeta(o, payConfig), rowGan(o), STATUS_LABELS[o.estado]||o.estado, o.pay, o.payStatus, o.nota||''].map(esc).join(',');
+      return [o.n, o.fecha, o.cliente, o.phone||'', o.ciudad, o.canal, o.direccion||'', piezasStr, o.total, inv, calcComisionNeta(o, payConfig), rowGan(o), STATUS_LABELS[o.estado]||o.estado, o.pay, o.payStatus, o.nota||'', o.canalDet||'', orders.some(x => x.n !== o.n && mismoTel(x.phone, o.phone) && (x.fecha < o.fecha || (x.fecha === o.fecha && x.n < o.n))) ? 'Sí' : 'No'].map(esc).join(',');
     });
     const csv = '﻿' + [headers.map(esc).join(','), ...rows].join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -4079,7 +4375,7 @@ function OrderModal({ order: o, designs, prendas, payConfig = PAY_CONFIG_DEFAULT
       <div class="row"><span class="label">Estado</span><span>${STATUS_LABELS[o.estado] || o.estado}</span></div>
       <hr/>
       <div style="font-size:11px;color:#666;font-weight:700;margin-bottom:8px">PIEZAS</div>
-      ${(o.items||[]).map(i => { const des=i.d==='__none__'?{name:'Sin diseño'}:designs.find(x=>x.id===i.d); const col=SHIRT_COLORS.find(x=>x.id===i.c); return `<div class="item">${des?.name||'Sin diseño'} · ${col?.name||i.c} · T${i.s} × ${i.q}</div>`; }).join('')}
+      ${(o.items||[]).map(i => { const des=i.d==='__none__'?{name:'Sin diseño'}:disenoDePieza(i, designs); const col=SHIRT_COLORS.find(x=>x.id===i.c); return `<div class="item">${des?.name||'Sin diseño'} · ${col?.name||i.c} · T${i.s} × ${i.q}</div>`; }).join('')}
       <hr/>
       <div class="row"><span class="label">Venta</span><span>L ${o.total.toLocaleString()}</span></div>
       <div class="row"><span class="label">Inversión</span><span>L ${inversion.toLocaleString()}</span></div>
@@ -4115,7 +4411,7 @@ function OrderModal({ order: o, designs, prendas, payConfig = PAY_CONFIG_DEFAULT
               <div className="mono" style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 14 }}>Piezas del pedido · {(o.items||[]).length}</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {(o.items || []).map((i, idx) => {
-                  const design = i.d === '__none__' ? null : designs.find(x => x.id === i.d);
+                  const design = i.d === '__none__' ? null : disenoDePieza(i, designs);
                   const col = SHIRT_COLORS.find(x => x.id === i.c);
                   const prenda = prendas.find(x => x.id === i.p);
                   return (
@@ -4147,7 +4443,8 @@ function OrderModal({ order: o, designs, prendas, payConfig = PAY_CONFIG_DEFAULT
                         <div className="mono" style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)', marginTop: 3, letterSpacing: '0.06em' }}>
                           {prenda?.name || 'Prenda'} · <ColorDot id={i.c} /> {col?.name?.toUpperCase() || i.c} · TALLA {i.s}
                         </div>
-                        {design && <div className="mono" style={{ fontSize: 'var(--fs-s)', color: 'var(--dim)', marginTop: 2, letterSpacing: '0.08em' }}>{design.id} · {design.tag}</div>}
+                        {design && <div className="mono" style={{ fontSize: 'var(--fs-s)', color: 'var(--dim)', marginTop: 2, letterSpacing: '0.08em' }}>{design.fuera ? 'Sin ingresar al inventario' : `${design.id} · ${design.tag}`}</div>}
+                        {i.med && <div className="mono" style={{ fontSize: 'var(--fs-s)', color: 'var(--dim)', marginTop: 2 }}>DTF {i.med.t} · {i.med.w} × {i.med.h} cm · {L(i.dtfCost || 0)}</div>}
                       </div>
                       {/* Qty + cost */}
                       <div style={{ textAlign: 'right', flexShrink: 0 }}>
@@ -4172,6 +4469,8 @@ function OrderModal({ order: o, designs, prendas, payConfig = PAY_CONFIG_DEFAULT
                   ['Teléfono', o.phone || '—'],
                   ['Dirección', o.direccion || '—'],
                   ['Pago', o.pay],
+                  ...(o.canalDet ? [['Llegó por', `${o.canal} · ${o.canalDet}`]] : []),
+                  ...(o.recompra ? [['Cliente', 'Recompra']] : []),
                 ].map(([k, v]) => (
                   <div key={k} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
                     <span className="mono" style={{ fontSize: 'var(--fs-s)', color: 'var(--muted)' }}>{k}</span>
@@ -4952,8 +5251,8 @@ function StockStepper({ value, low, onAdd, onSub, onChange, compact = false }) {
     setEditing(false);
   };
 
-  const bgColor = value === 0 ? '#0C0C0C' : low ? '#1A1200' : '#111';
-  const numColor = value === 0 ? 'var(--dim)' : low ? 'var(--warn)' : 'var(--text)';
+  const bgColor = value <= 0 ? '#0C0C0C' : low ? '#1A1200' : '#111';
+  const numColor = value < 0 ? 'var(--danger)' : value === 0 ? 'var(--dim)' : low ? 'var(--warn)' : 'var(--text)';
 
   return (
     <div style={{
@@ -4968,7 +5267,7 @@ function StockStepper({ value, low, onAdd, onSub, onChange, compact = false }) {
     }}>
       <button
         onClick={onSub}
-        disabled={value === 0}
+        disabled={value <= 0}
         style={{
           width: compact ? 26 : 36, height: '100%', flexShrink: 0,
           fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-m)', fontWeight: 300,
@@ -5748,7 +6047,7 @@ function ClienteForm({ original, data, onSave, onCancel }) {
         </div>
         <div className="field" style={{ gridColumn: 'span 2' }}>
           <label>Canal preferido</label>
-          <div className="segmented">
+          <div className="opciones">
             {CHANNELS.map(ch => (
               <button key={ch} className={f.canal === ch ? 'on' : ''} onClick={() => setF({...f, canal: ch})}>{ch}</button>
             ))}
@@ -5978,7 +6277,7 @@ Object.assign(window, { Configuracion });
 // ═══════════════════════════════════════════════════════════════
 // MÓDULO GASTOS — Publicidad + Gastos fijos mensuales
 // ═══════════════════════════════════════════════════════════════
-function Gastos({ adSpend, setAdSpend, fixedExpenses, setFixedExpenses }) {
+function Gastos({ adSpend, setAdSpend, fixedExpenses, setFixedExpenses, orders = [] }) {
   const [tab, setTab] = useState('publicidad');
   const now = new Date();
   const pad = n => String(n).padStart(2, '0');
@@ -6013,21 +6312,63 @@ function Gastos({ adSpend, setAdSpend, fixedExpenses, setFixedExpenses }) {
         ))}
       </div>
 
-      {tab === 'publicidad' && <PublicidadTab adSpend={adSpend} setAdSpend={setAdSpend} />}
+      {tab === 'publicidad' && <PublicidadTab adSpend={adSpend} setAdSpend={setAdSpend} orders={orders} />}
       {tab === 'fijos'      && <FijosTab fixedExpenses={fixedExpenses} setFixedExpenses={setFixedExpenses} />}
     </div>
   );
 }
 
-function PublicidadTab({ adSpend, setAdSpend }) {
+// Qué dejó cada anuncio: lo gastado contra los pedidos que lo tienen anotado como origen
+function PorAnuncio({ adSpend, orders }) {
+  const [todo, setTodo] = useState(false);
+  const mes = todayLocal().slice(0, 7);
+  const entra = f => todo || String(f || '').startsWith(mes);
+  const filas = {};
+  const fila = (nombre) => {
+    const k = normNombre(nombre) || '-';
+    return filas[k] = filas[k] || { k, nombre: nombre || 'Sin nombre de anuncio', gasto: 0, pedidos: 0, venta: 0 };
+  };
+  (adSpend || []).filter(e => entra(e.fecha)).forEach(e => { fila(e.anuncio).gasto += Number(e.monto) || 0; });
+  (orders || []).filter(o => String(o.canal).startsWith('Anuncio') && !['rebotado', 'perdido'].includes(o.estado) && entra(o.fecha))
+    .forEach(o => { const f = fila(o.canalDet); f.pedidos++; f.venta += o.total || 0; });
+  const lista = Object.values(filas).sort((a, b) => b.gasto - a.gasto || b.venta - a.venta);
+  return (
+    <div className="panel crop" style={{ marginBottom: 24 }}>
+      <div className="panel-head">
+        <div className="panel-title">POR ANUNCIO</div>
+        <div className="segmented" style={{ marginLeft: 'auto' }}>
+          <button className={!todo ? 'on' : ''} onClick={() => setTodo(false)}>Este mes</button>
+          <button className={todo ? 'on' : ''} onClick={() => setTodo(true)}>Todo</button>
+        </div>
+      </div>
+      <table className="tbl">
+        <thead><tr><th>Anuncio</th><th style={{ textAlign: 'right' }}>Gastado</th><th style={{ textAlign: 'right' }}>Pedidos</th><th style={{ textAlign: 'right' }}>Vendido</th><th style={{ textAlign: 'right' }}>Gasto por pedido</th></tr></thead>
+        <tbody>
+          {lista.length === 0 && <tr><td colSpan={5} style={{ textAlign: 'center', padding: '32px 0', color: 'var(--dim)' }}>Todavía no hay gastos ni ventas con anuncio anotado</td></tr>}
+          {lista.map(f => (
+            <tr key={f.k}>
+              <td>{f.nombre}</td>
+              <td className="num">{L(f.gasto)}</td>
+              <td className="num">{f.pedidos}</td>
+              <td className="num">{L(f.venta)}</td>
+              <td className="num">{f.pedidos > 0 && f.gasto > 0 ? L(f.gasto / f.pedidos) : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function PublicidadTab({ adSpend, setAdSpend, orders = [] }) {
   const today = todayLocal();
-  const [form, setForm] = useState({ fecha: today, plataforma: 'Instagram', monto: '', nota: '' });
+  const [form, setForm] = useState({ fecha: today, plataforma: 'Instagram', monto: '', nota: '', anuncio: '' });
 
   const add = () => {
     const monto = Number(form.monto) || 0;
     if (monto <= 0) { uiAlert({ title: 'Monto inválido', message: 'Ingresá un monto mayor a 0.' }); return; }
-    setAdSpend(prev => [{ id: crypto.randomUUID().slice(0, 8), fecha: form.fecha, plataforma: form.plataforma, monto, nota: form.nota.trim() }, ...prev]);
-    setForm({ fecha: form.fecha, plataforma: form.plataforma, monto: '', nota: '' });
+    setAdSpend(prev => [{ id: crypto.randomUUID().slice(0, 8), fecha: form.fecha, plataforma: form.plataforma, anuncio: form.anuncio.trim(), monto, nota: form.nota.trim() }, ...prev]);
+    setForm({ fecha: form.fecha, plataforma: form.plataforma, monto: '', nota: '', anuncio: form.anuncio });
   };
   const del = (id) => {
     const item = adSpend.find(e => e.id === id);
@@ -6044,24 +6385,29 @@ function PublicidadTab({ adSpend, setAdSpend }) {
   return (
     <div>
       <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, padding: 20, marginBottom: 24 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '150px 160px 130px 1fr auto', gap: 14, alignItems: 'end' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 14, alignItems: 'end' }}>
           <div><label style={labelStyle}>Fecha</label><input type="date" style={fieldStyle} value={form.fecha} onChange={e => setForm(f => ({ ...f, fecha: e.target.value }))} /></div>
           <div><label style={labelStyle}>Plataforma</label><select style={fieldStyle} value={form.plataforma} onChange={e => setForm(f => ({ ...f, plataforma: e.target.value }))}>{GASTO_PLATAFORMAS.map(p => <option key={p} value={p}>{p}</option>)}</select></div>
+          <div><label style={labelStyle}>Anuncio</label><input style={fieldStyle} list="gasto-anuncios" placeholder="Ej. Anuncio Gojo" value={form.anuncio} onChange={e => setForm(f => ({ ...f, anuncio: e.target.value }))} />
+            <datalist id="gasto-anuncios">{nombresDeAnuncio(orders, adSpend).map(x => <option key={x} value={x} />)}</datalist></div>
           <div><label style={labelStyle}>Monto (L)</label><input type="number" min="0" style={{ ...fieldStyle, fontFamily: 'var(--font-mono)' }} placeholder="0" value={form.monto} onChange={e => setForm(f => ({ ...f, monto: e.target.value }))} onKeyDown={e => e.key === 'Enter' && add()} /></div>
           <div><label style={labelStyle}>Nota (opcional)</label><input style={fieldStyle} placeholder="Ej. Campaña colección nueva" value={form.nota} onChange={e => setForm(f => ({ ...f, nota: e.target.value }))} onKeyDown={e => e.key === 'Enter' && add()} /></div>
           <button className="btn primary" onClick={add} style={{ height: 40 }}><Icon name="plus" size={12} /> Agregar</button>
         </div>
       </div>
 
+      <PorAnuncio adSpend={adSpend} orders={orders} />
+
       <div className="panel crop">
         <table className="tbl">
-          <thead><tr><th>Fecha</th><th>Plataforma</th><th>Nota</th><th style={{ textAlign: 'right' }}>Monto</th><th></th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Plataforma</th><th>Anuncio</th><th>Nota</th><th style={{ textAlign: 'right' }}>Monto</th><th></th></tr></thead>
           <tbody>
-            {sorted.length === 0 && <tr><td colSpan={5} style={{ textAlign: 'center', padding: '32px 0', color: 'var(--dim)', fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-s)' }}>Sin gastos de publicidad registrados</td></tr>}
+            {sorted.length === 0 && <tr><td colSpan={6} style={{ textAlign: 'center', padding: '32px 0', color: 'var(--dim)', fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-s)' }}>Sin gastos de publicidad registrados</td></tr>}
             {sorted.map(e => (
               <tr key={e.id}>
                 <td className="mono" style={{ fontSize: 'var(--fs-s)' }}>{e.fecha}</td>
                 <td>{e.plataforma}</td>
+                <td>{e.anuncio || '—'}</td>
                 <td style={{ color: 'var(--muted)', fontSize: 'var(--fs-s)' }}>{e.nota || '—'}</td>
                 <td className="num" style={{ color: 'var(--warn)' }}>−{L(e.monto)}</td>
                 <td onClick={ev => ev.stopPropagation()} style={{ textAlign: 'right' }}>
@@ -7464,7 +7810,8 @@ function App({ onLogout }) {
 
   // Manual stock edits — stay local until user clicks GUARDAR
   const addStock = (key, delta) => {
-    setStock(prev => ({ ...prev, [key]: Math.max(0, (prev[key] || 0) + delta) }));
+    // Restar a mano no baja de cero; sumar desde un negativo sube de uno en uno
+    setStock(prev => { const n = prev[key] || 0; return { ...prev, [key]: delta < 0 ? Math.max(Math.min(n, 0), n + delta) : n + delta }; });
     addMovLog('ajuste', null, key, delta, key);
     markInvDirty();
   };
@@ -7607,7 +7954,7 @@ function App({ onLogout }) {
       const uid = c.uid || c.id;
       const total = p.sizes.reduce((a, sz) => a + (stock[makeStockKey(p.id, uid, sz)] || 0), 0);
       const lbl = `${p.name} ${c.name}${c.proveedor ? ' ('+c.proveedor+')' : ''}`;
-      if (total === 0)                       alerts.push({ label: lbl, qty: 0, agotado: true });
+      if (total <= 0)                        alerts.push({ label: lbl, qty: total, agotado: true });
       else if (total <= stockThreshold)      alerts.push({ label: lbl, qty: total, agotado: false });
     }));
     designs.forEach(d => {
@@ -7663,21 +8010,11 @@ function App({ onLogout }) {
     order.items?.forEach(i => {
       if (i.p && i.c && i.s) {
         const key = makeStockKey(i.p, i.c, i.s);
-        setStock(prev => ({ ...prev, [key]: Math.max(0, (prev[key] || 0) - (i.q || 1)) }));
+        setStock(prev => ({ ...prev, [key]: (prev[key] || 0) - (i.q || 1) }));
         addMovLog('venta', order.n, key, -(i.q || 1), `${i.p} · ${i.c} · T${i.s}`);
       }
     });
-    // Deduct DTF stock + log (uses i.dtf = auto-assigned DTF size at order time)
-    order.items?.forEach(i => {
-      if (i.d && i.d !== '__none__' && i.dtf) {
-        setDtfStock(prev => prev.map(s =>
-          s.design === i.d && s.size === i.dtf
-            ? { ...s, qty: Math.max(0, s.qty - (i.q || 1)) }
-            : s
-        ));
-        addMovLog('venta', order.n, `dtf:${i.d}:${i.dtf}`, -(i.q || 1), `DTF ${i.d} · ${i.dtf}`);
-      }
-    });
+    // El DTF no se descuenta: la venta solo suma su costo por cm (v2.19)
     scheduleInvSave();
     showToast(`✓ Pedido #${order.n} creado · stock actualizado`, 'ok');
     // Auto-save/update client by phone
@@ -7685,7 +8022,7 @@ function App({ onLogout }) {
       setClients(prev => {
         const existing = prev.find(c => c.phone === order.phone);
         if (existing) {
-          return prev.map(c => c.phone === order.phone ? { ...c, nombre: order.cliente || c.nombre, ciudad: order.ciudad || c.ciudad, canal: order.canal || c.canal, direccion: order.direccion || c.direccion || '' } : c);
+          return prev.map(c => c.phone === order.phone ? { ...c, nombre: order.cliente || c.nombre, ciudad: order.ciudad || c.ciudad, canal: (order.canal !== 'No se sabe' && order.canal) || c.canal, direccion: order.direccion || c.direccion || '' } : c);
         }
         return [{
           phone: order.phone,
@@ -7738,7 +8075,7 @@ function App({ onLogout }) {
     order.items?.forEach(i => {
       if (i.p && i.c && i.s) {
         const key = makeStockKey(i.p, i.c, i.s);
-        setStock(prev => ({ ...prev, [key]: Math.max(0, (prev[key] || 0) - (i.q || 1)) }));
+        setStock(prev => ({ ...prev, [key]: (prev[key] || 0) - (i.q || 1) }));
         addMovLog('restaurado', order.n, key, -(i.q || 1), `${i.p} · ${i.c} · T${i.s}`);
       }
     });
@@ -7792,7 +8129,7 @@ function App({ onLogout }) {
       nombre: p.nombre || '',
       contacto: p.telefono || '',
       ciudad: '',
-      canal: CHANNELS.includes(p.canal) ? p.canal : 'Instagram',
+      canal: CHANNELS.includes(p.canal) ? p.canal : '',
       direccion: '',
     });
     setOrderKey(k => k + 1);
@@ -7956,7 +8293,7 @@ function App({ onLogout }) {
         </div>
 
         <div className="content">
-          {route === 'nueva'      && <NuevaVenta key={orderKey} onOrderCreated={(o) => handleOrderCreated(o)} onReset={() => { setOrderKey(k => k + 1); setRoute('nueva'); }} nextOrderNumber={nextOrderNumber} clients={clients} payConfig={payConfig} onClientCreated={(c) => setClients(prev => prev.find(x => x.phone === c.phone) ? prev : [c, ...prev])} prendas={prendas} designs={designs} dtfStock={dtfStock} stock={stock} initialCliente={prefillCliente} onPrefillConsumed={() => setPrefillCliente(null)} />}
+          {route === 'nueva'      && <NuevaVenta key={orderKey} onOrderCreated={(o) => handleOrderCreated(o)} onReset={() => { setOrderKey(k => k + 1); setRoute('nueva'); }} nextOrderNumber={nextOrderNumber} clients={clients} payConfig={payConfig} onClientCreated={(c) => setClients(prev => prev.find(x => x.phone === c.phone) ? prev : [c, ...prev])} prendas={prendas} designs={designs} stock={stock} orders={orders} adSpend={adSpend} dtfSizes={dtfSizes} tarifas={cotTarifas} initialCliente={prefillCliente} onPrefillConsumed={() => setPrefillCliente(null)} />}
           {(route === 'cotizador' || cotVisto) && <div style={{ display: route === 'cotizador' ? 'block' : 'none' }}><Cotizador prendas={prendas} payConfig={payConfig} tarifas={cotTarifas} setTarifas={setCotTarifas} showToast={showToast} /></div>}
           {route === 'embudo'     && <Embudo prospects={prospects} setProspects={setProspects} clients={clients} orders={orders} onConvert={handleConvertProspect} />}
           {route === 'ventas'     && <Ventas orders={orders} onOrderUpdate={handleOrderUpdate} onOrderDelete={handleDeleteOrder} payConfig={payConfig} designs={designs} prendas={prendas} />}
@@ -7977,7 +8314,7 @@ function App({ onLogout }) {
               invDirty={invDirty} commitInv={commitInv} cancelInv={cancelInv} invSaving={invSaving}
             />}
           {route === 'metricas'   && <Metricas orders={orders} designs={designs} payConfig={payConfig} adSpend={adSpend} fixedExpenses={fixedExpenses} />}
-          {route === 'gastos'     && <Gastos adSpend={adSpend} setAdSpend={setAdSpend} fixedExpenses={fixedExpenses} setFixedExpenses={setFixedExpenses} />}
+          {route === 'gastos'     && <Gastos adSpend={adSpend} setAdSpend={setAdSpend} fixedExpenses={fixedExpenses} setFixedExpenses={setFixedExpenses} orders={orders} />}
           {route === 'config'     && <Configuracion payConfig={payConfig} setPayConfig={setPayConfig} stockThreshold={stockThreshold} setStockThreshold={setStockThreshold} />}
         </div>
       </div>
